@@ -10,7 +10,7 @@ SemVerge's release check and preview builds run in GitLab merge request pipeline
 
 ## Setup
 
-Copy [templates/gitlab/semverge.gitlab-ci.yml](../templates/gitlab/semverge.gitlab-ci.yml) into your `.gitlab-ci.yml`, or include it. The jobs run `npx semverge@0`, so they need the `semverge` npm package. Until it is published, build the CLI from source in the job and run `node <checkout>/lib/cli.js check` instead.
+Copy [templates/gitlab/semverge.gitlab-ci.yml](../templates/gitlab/semverge.gitlab-ci.yml) into your `.gitlab-ci.yml`, or include it. Each job clones SemVerge from GitHub at `SEMVERGE_REF` (default `v0`), builds the CLI, and runs `node $SEMVERGE_HOME/lib/cli.js`. SemVerge is not on npm, and the jobs need no token. `check` and `preview` reach `v0` with the first release that includes them; until then, set `SEMVERGE_REF` to `main`.
 
 ## What `semverge check` reads
 

@@ -159,9 +159,12 @@ describe("GitLab CI template", () => {
     const base = template[".semverge"]!;
     expect(base.rules).toEqual([{ if: "$CI_PIPELINE_SOURCE == \"merge_request_event\"" }]);
     expect(base.variables).toMatchObject({ GIT_DEPTH: "0", GIT_FETCH_EXTRA_FLAGS: "--tags" });
-    expect(template["semverge:check"]!.script).toEqual(["npx --yes \"semverge@${SEMVERGE_VERSION}\" check --report semverge.env"]);
+    expect(template["semverge:check"]!.script).toEqual(["node \"$SEMVERGE_HOME/lib/cli.js\" check --report semverge.env"]);
     expect((template["semverge:check"]!.artifacts as Record<string, unknown>).reports).toEqual({ dotenv: "semverge.env" });
-    expect(template["semverge:preview"]!.script).toEqual(["npx --yes \"semverge@${SEMVERGE_VERSION}\" preview"]);
+    expect(template["semverge:preview"]!.script).toEqual(["node \"$SEMVERGE_HOME/lib/cli.js\" preview"]);
+    expect((base.variables as Record<string, string>).SEMVERGE_REF).toBe("v0");
+    expect((base.before_script as string[]).join("\n")).toContain("https://github.com/EvanGribar/semverge.git");
+    expect(readFileSync(join(root, "templates/gitlab/semverge.gitlab-ci.yml"), "utf8")).not.toMatch(/npx --yes "?semverge|NPM_TOKEN/);
     expect(readFileSync(join(root, "templates/gitlab/semverge.gitlab-ci.yml"), "utf8")).not.toContain("--publish\n");
   });
 });

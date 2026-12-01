@@ -1,7 +1,8 @@
 # SemVerge for GitLab CI: a release check and an installable preview on every merge request.
 #
-# Copy these jobs into .gitlab-ci.yml, or include this file. They need the semverge npm
-# package; see docs/gitlab.md. Release publication on GitLab is not supported yet.
+# Copy these jobs into .gitlab-ci.yml, or include this file. They build the SemVerge CLI
+# from its GitHub source at SEMVERGE_REF; no npm package or token is needed. See
+# docs/gitlab.md. Release publication on GitLab is not supported yet.
 
 .semverge:
   image: node:24
@@ -11,7 +12,12 @@
     # SemVerge reads release tags and the commits since the last one from the clone.
     GIT_DEPTH: "0"
     GIT_FETCH_EXTRA_FLAGS: --tags
-    SEMVERGE_VERSION: "0"
+    # A SemVerge tag or branch. v0 follows the latest 0.x release.
+    SEMVERGE_REF: v0
+    SEMVERGE_HOME: /tmp/semverge
+  before_script:
+    - git clone --quiet --depth 1 --branch "$SEMVERGE_REF" https://github.com/EvanGribar/semverge.git "$SEMVERGE_HOME"
+    - (cd "$SEMVERGE_HOME" && npx --yes pnpm@10.32.1 install --frozen-lockfile && npx --yes pnpm@10.32.1 build)
 
 # Fails the pipeline when the merge request states no change type, and shows the bump,
 # next version, and changelog and customer-notes lines in the job log.
@@ -19,21 +25,21 @@ semverge:check:
   extends: .semverge
   stage: test
   script:
-    - npx --yes "semverge@${SEMVERGE_VERSION}" check --report semverge.env
+    - node "$SEMVERGE_HOME/lib/cli.js" check --report semverge.env
   artifacts:
     reports:
       dotenv: semverge.env
 
 # Packs the root package at a version such as 1.3.0-pr.42.g1a2b3c4 and keeps the tarball
 # as a job artifact. Install your dependencies first if packing builds the package. Add
-# --publish (with an npm token in NPM_TOKEN and an .npmrc that uses it) to publish under the
+# --publish (with your own npm token in an .npmrc) to publish your package under the
 # pr-<iid> dist-tag instead; SemVerge never publishes merge requests from forks.
 semverge:preview:
   extends: .semverge
   stage: test
   needs: ["semverge:check"]
   script:
-    - npx --yes "semverge@${SEMVERGE_VERSION}" preview
+    - node "$SEMVERGE_HOME/lib/cli.js" preview
   artifacts:
     paths:
       - .semverge-preview/*.tgz
