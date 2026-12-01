@@ -64,14 +64,22 @@ describe.each(["legacy", "modern"] as const)("SemVerge stdio MCP (%s)", (era) =>
       await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", "--checkout", checkout], cwd: output, stderr: "inherit" }));
       expect(client.getProtocolEra()).toBe(era);
       const tools = (await client.listTools()).tools;
-      expect(tools.map((tool) => tool.name).sort()).toEqual(["analyze_repository", "check_readiness", "inspect_release", "plan_release"]);
+      expect(tools.map((tool) => tool.name).sort()).toEqual(["analyze_repository", "check_readiness", "explain_release", "inspect_release", "plan_release"]);
       expect(tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
+      expect(tools.every((tool) => tool.title)).toBe(true);
+      expect(client.getInstructions()).toContain("read-only");
+      expect(client.getServerVersion()).toMatchObject({ name: "semverge", version: (await cliResult(["version", "--json"])).version });
       const call = (name: string, args: Record<string, string>) => client.callTool({ name, arguments: args });
 
       expect((await call("analyze_repository", {})).structuredContent).toEqual(await cliResult(["doctor", "--json"]));
       const plan = (await call("plan_release", { title })).structuredContent;
       expect(plan).toMatchObject({ scope: "local-preview", version: "1.4.0", bump: "minor" });
       expect(plan).toEqual(await cliResult(["plan", "--summary", title]));
+
+      const explanation = (await call("explain_release", { title })).structuredContent;
+      expect(explanation).toMatchObject({ scope: "local-preview", version: "1.4.0", bump: "minor" });
+      expect(explanation?.explanation).toContain("Version decision: 1.3.0 -> 1.4.0 (minor release).");
+      expect(explanation).toEqual(await cliResult(["explain", "--json", title]));
 
       const readiness = (await call("check_readiness", { title })).structuredContent;
       expect(readiness).toEqual(await cliResult(["readiness", title], 1));

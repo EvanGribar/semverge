@@ -163,10 +163,8 @@ SemVerge's release engine uses explicit PR metadata, labels, and conventional co
 
 ## Agent Quickstart
 
-If you are developing this repository using an AI coding assistant (like Antigravity), copy and paste the prompt below to immediately boot the agent with full context, rules, and commands:
+Coding agents should read [AGENTS.md](../AGENTS.md) at the repository root. Claude Code loads it through [CLAUDE.md](../CLAUDE.md); Codex, Cursor, GitHub Copilot and other tools that follow the AGENTS.md convention read it directly. For a tool that needs a prompt, use:
 
 ```text
-Initialize your development session for the SemVerge repository.
-Read the repository guidelines in `.agents/rules/semverge.md` and load the workflows skill in `.agents/skills/semverge-workflows/SKILL.md` before making any changes.
-Verify your setup by running the test suite: `npm run test`.
+Read AGENTS.md before making any changes. Verify your setup with `pnpm install --frozen-lockfile` and `pnpm verify`.
 ```

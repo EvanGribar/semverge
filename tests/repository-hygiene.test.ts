@@ -16,8 +16,26 @@ function yamlFile(path: string): Record<string, unknown> {
 
 describe("repository trust surfaces", () => {
   it("keeps required policy and issue files present", () => {
-    for (const path of ["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "docs/ai.md", "docs/customer-communication.md", "docs/public-consumer.md", "docs/vercel.md", "website/index.html", "website/styles.css", "website/vercel.json", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml", ".github/pull_request_template.md", "fixtures/external-consumer/.github/workflows/semverge.yml"]) {
+    for (const path of ["AGENTS.md", "CLAUDE.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "docs/ai.md", "docs/customer-communication.md", "docs/public-consumer.md", "docs/vercel.md", "website/index.html", "website/styles.css", "website/vercel.json", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml", ".github/pull_request_template.md", "fixtures/external-consumer/.github/workflows/semverge.yml"]) {
       expect(existsSync(join(root, path)), path).toBe(true);
+    }
+  });
+
+  it("keeps coding-agent instructions present, portable, and accurate", () => {
+    const agents = readFileSync(join(root, "AGENTS.md"), "utf8");
+    expect(agents).toContain("pnpm verify");
+    expect(readFileSync(join(root, "CLAUDE.md"), "utf8")).toContain("@AGENTS.md");
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    for (const [, script] of agents.matchAll(/`pnpm ([a-z:]+)\b/g)) {
+      if (script === "install" || script === "vitest") continue;
+      expect(manifest.scripts[script!], `AGENTS.md references pnpm ${script}`).toBeTruthy();
+    }
+    for (const path of ["AGENTS.md", ".agents/rules/semverge.md", ".agents/skills/semverge-workflows/SKILL.md", "docs/agent-first.md", "docs/REFERENCE.md"]) {
+      const content = readFileSync(join(root, path), "utf8");
+      expect(content, `${path} must not link to a local machine path`).not.toMatch(/file:\/\/\//);
+    }
+    for (const path of [".agents/rules/semverge.md", ".agents/skills/semverge-workflows/SKILL.md"]) {
+      expect(readFileSync(join(root, path), "utf8"), `${path} must use pnpm in the root package`).not.toMatch(/\bnpm run (test|typecheck|build|bundle)\b/);
     }
   });
 

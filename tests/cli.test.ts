@@ -218,6 +218,88 @@ describe("SemVerge CLI", () => {
     }
   });
 
+  it("prints the installed version for agents and scripts", async () => {
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
+    const plain = capture();
+    expect(await runCli(["--version"], process.cwd(), plain.io)).toBe(0);
+    expect(plain.stdout).toEqual([manifest.version]);
+    const json = capture();
+    expect(await runCli(["version", "--json"], process.cwd(), json.io)).toBe(0);
+    expect(JSON.parse(json.stdout[0] ?? "{}")).toEqual({ name: "semverge", version: manifest.version });
+  });
+
+  it("prints machine-readable explain, recover, and migrate results with --json", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "semverge-cli-json-"));
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ name: "demo", version: "1.2.3" }));
+      const explained = capture();
+      expect(await runCli(["explain", "--json", "feat: add exports"], directory, explained.io)).toBe(0);
+      const explanation = JSON.parse(explained.stdout.join("\n"));
+      expect(explanation).toMatchObject({ scope: "local-preview", hasRelease: true, previousVersion: "1.2.3", version: "1.3.0", bump: "minor" });
+      expect(explanation.explanation).toContain("Version decision: 1.2.3 -> 1.3.0 (minor release).");
+
+      const text = capture();
+      expect(await runCli(["explain", "feat: add exports"], directory, text.io)).toBe(0);
+      expect(text.stdout.join("\n")).toBe(explanation.explanation);
+
+      const state = createReleaseTransaction({
+        id: "release_01JJSON",
+        version: "1.3.0",
+        sourceCommit: "merge-sha",
+        packageIds: ["demo"],
+        tagNames: ["v1.3.0"],
+        npmEnabled: false
+      });
+      writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+      const previousRepository = process.env.GITHUB_REPOSITORY;
+      delete process.env.GITHUB_REPOSITORY;
+      try {
+        const recovered = capture();
+        expect(await runCli(["recover", state.id, "--state", "state.json", "--json"], directory, recovered.io)).toBe(0);
+        expect(JSON.parse(recovered.stdout.join("\n"))).toMatchObject({
+          evidence: "local-state",
+          transaction: { id: state.id, version: "1.3.0", phase: "planned", safeNextAction: expect.stringContaining(state.id) }
+        });
+      } finally {
+        if (previousRepository !== undefined) process.env.GITHUB_REPOSITORY = previousRepository;
+      }
+
+      const migration = capture();
+      expect(await runCli(["migrate", "changesets", "--json"], directory, migration.io)).toBe(0);
+      expect(JSON.parse(migration.stdout.join("\n"))).toMatchObject({ tool: "changesets", detected: false });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("prints a JSON error on stdout when a --json command fails without a report", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "semverge-cli-json-error-"));
+    const previousRepository = process.env.GITHUB_REPOSITORY;
+    delete process.env.GITHUB_REPOSITORY;
+    try {
+      const failed = capture();
+      expect(await runCli(["recover", "release_missing", "--json"], directory, failed.io)).toBe(1);
+      expect(failed.stderr.join("\n")).toContain("Could not find release_missing");
+      expect(JSON.parse(failed.stdout.join("\n"))).toEqual({
+        status: "error",
+        command: "recover",
+        exitCode: 1,
+        message: expect.stringContaining("Could not find release_missing")
+      });
+
+      const unsupported = capture();
+      expect(await runCli(["migrate", "lerna", "--json"], directory, unsupported.io)).toBe(1);
+      expect(JSON.parse(unsupported.stdout.join("\n"))).toMatchObject({ status: "error", command: "migrate" });
+
+      const plain = capture();
+      expect(await runCli(["recover", "release_missing"], directory, plain.io)).toBe(1);
+      expect(plain.stdout).toEqual([]);
+    } finally {
+      if (previousRepository !== undefined) process.env.GITHUB_REPOSITORY = previousRepository;
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("prints machine-readable verification statuses and uses non-zero status for incomplete evidence", async () => {
     const directory = mkdtempSync(join(tmpdir(), "semverge-cli-verify-"));
     try {

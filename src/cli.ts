@@ -4,19 +4,17 @@ import { access, realpath, stat, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, relative, resolve, sep } from "node:path";
-import { analyzeLocalRepository, checkLocalReadiness, inspectLocalRelease, localPlan, summarizeLocalPlan, parseLocalTransaction, readOptional, type LocalPlan } from "./release-operations.js";
-import { buildReleasePlan } from "./release.js";
+import { analyzeLocalRepository, checkLocalReadiness, explainLocalRelease, inspectLocalRelease, localPlan, primaryLocalPlan, summarizeLocalPlan, parseLocalTransaction, readOptional } from "./release-operations.js";
 import { suggestReleaseCommunication } from "./release-assistance.js";
 import { applyMetadataBlock, metadataInferenceRequest, renderMetadataBlock, suggestReleaseMetadata } from "./metadata-inference.js";
 import { parseConfig, type ConfigValidationIssue } from "./config.js";
-import { explainReleasePlan } from "./explain.js";
 import { inspectRepository, repositoryDoctorMarkdown } from "./doctor.js";
 import { GitHubClient } from "./github.js";
 import { inspectMigration, isMigrationTool, migrationReportMarkdown, MIGRATION_TOOLS, writeMigrationConfig } from "./migrate.js";
-import { parseReleaseTransaction, parseReleaseTransactionBody, recordReleaseTransactionEvent, releaseTransactionSummaryMarkdown, updateReleaseTransactionBody, type ReleaseTransaction } from "./transaction.js";
+import { parseReleaseTransaction, parseReleaseTransactionBody, recordReleaseTransactionEvent, releaseTransactionSummaryMarkdown, summarizeReleaseTransaction, updateReleaseTransactionBody, type ReleaseTransaction } from "./transaction.js";
 import { createPluginRegistryFromConfig, runTransactionOwnedPluginHook } from "./plugin-sdk.js";
 import { verifyRelease, verificationReportJson, verificationReportMarkdown } from "./verification.js";
-import type { ReleasePlan } from "./types.js";
+import { semvergeVersion } from "./version.js";
 
 export const DEFAULT_CONFIG_TEMPLATE = `# SemVerge configuration. Remove this file to use zero-configuration defaults.
 release:
@@ -68,6 +66,7 @@ function usage(): string {
     "  mcp [--checkout <path>] Serve read-only release tools over stdio",
     "  recover <release-id> Inspect durable release state and print the safe next action",
     "  verify <release>      Verify a release transaction and its external publication evidence",
+    "  version              Print the installed SemVerge version",
     "",
     "Options:",
     "  --config <path>      Read a different configuration file",
@@ -77,12 +76,21 @@ function usage(): string {
     "  --files <csv>        Include safe file paths (never file contents) for infer",
     "  --write <path>       Apply a trusted infer suggestion to an existing body file",
     "  --apply <path>       Alias for --write",
-    "  --json               Print a machine-readable doctor or verification report",
+    "  --json               Print machine-readable JSON for doctor, explain, infer, migrate,",
+    "                       recover, verify, and version; errors become JSON on stdout",
     "  --summary            Print the release plan summary used by MCP",
     "  --write              Write a migration-generated .semverge.yml (migrate only)",
     "  --detect             Let init include detected workspace and release-tool guidance",
     "  --force              Allow init to replace an existing configuration file",
-    "  --help               Show this help"
+    "  --version            Print the installed SemVerge version",
+    "  --help               Show this help",
+    "",
+    "Exit codes:",
+    "  0  Success; readiness, inspect, and verify confirmed their result",
+    "  1  Error, blocked readiness, verification mismatch, or invalid configuration",
+    "  2  Incomplete evidence: readiness unverified, inspect or verify unavailable",
+    "",
+    "plan, readiness, and inspect always print JSON. Nothing reads from stdin."
   ].join("\n");
 }
 
@@ -136,13 +144,6 @@ async function init(cwd: string, force: boolean, detect: boolean, io: CliIo): Pr
   await writeFile(path, template, { encoding: "utf8", flag: force ? "w" : "wx" });
   io.stdout(`Created ${path}`);
   return 0;
-}
-
-function primaryLocalPlan(plan: LocalPlan): ReleasePlan {
-  if ("bump" in plan) {
-    return plan;
-  }
-  return plan.packages[0]?.plan ?? buildReleasePlan({ currentVersion: plan.version, changes: plan.changes });
 }
 
 async function plan(cwd: string, configPath: string, title: string, io: CliIo, summary = false): Promise<number> {
@@ -262,21 +263,25 @@ async function infer(
   }
 }
 
-async function explain(cwd: string, configPath: string, title: string, io: CliIo): Promise<number> {
-  io.stdout(explainReleasePlan(primaryLocalPlan(await localPlan(cwd, configPath, title))));
+async function explain(cwd: string, configPath: string, title: string, json: boolean, io: CliIo): Promise<number> {
+  const result = await explainLocalRelease(cwd, configPath, title);
+  io.stdout(json ? JSON.stringify(result, null, 2) : result.explanation);
   return 0;
 }
 
-async function migrate(cwd: string, toolName: string, write: boolean, force: boolean, io: CliIo): Promise<number> {
+async function migrate(cwd: string, toolName: string, write: boolean, force: boolean, json: boolean, io: CliIo): Promise<number> {
   if (!isMigrationTool(toolName)) {
-    io.stderr(`migrate requires one of: ${MIGRATION_TOOLS.join(", ")}.`);
-    return 1;
+    throw new Error(`migrate requires one of: ${MIGRATION_TOOLS.join(", ")}.`);
   }
   const report = await inspectMigration(cwd, toolName);
+  const writtenTo = write ? await writeMigrationConfig(cwd, report, force) : undefined;
+  if (json) {
+    io.stdout(JSON.stringify({ ...report, ...(writtenTo ? { writtenTo } : {}) }, null, 2));
+    return 0;
+  }
   io.stdout(migrationReportMarkdown(report));
-  if (write) {
-    const path = await writeMigrationConfig(cwd, report, force);
-    io.stdout(`Wrote ${path}`);
+  if (writtenTo) {
+    io.stdout(`Wrote ${writtenTo}`);
   }
   return 0;
 }
@@ -293,10 +298,9 @@ async function doctor(cwd: string, configPath: string, io: CliIo): Promise<numbe
   return 0;
 }
 
-async function recover(cwd: string, id: string, statePath: string | undefined, io: CliIo): Promise<number> {
+async function recover(cwd: string, id: string, statePath: string | undefined, json: boolean, io: CliIo): Promise<number> {
   if (!id || id.startsWith("-")) {
-    io.stderr("recover requires a release transaction id, such as release_01J...");
-    return 1;
+    throw new Error("recover requires a release transaction id, such as release_01J...");
   }
 
   const repository = process.env.GITHUB_REPOSITORY;
@@ -325,19 +329,19 @@ async function recover(cwd: string, id: string, statePath: string | undefined, i
           persist
         );
         const finalTx = recoverRes.transaction ?? transaction;
-        io.stdout(`${release.html_url}\n${releaseTransactionSummaryMarkdown(finalTx)}`);
+        io.stdout(json
+          ? JSON.stringify({ evidence: "github-release", releaseUrl: release.html_url, transaction: summarizeReleaseTransaction(finalTx) }, null, 2)
+          : `${release.html_url}\n${releaseTransactionSummaryMarkdown(finalTx)}`);
         return 0;
       }
     }
-    io.stderr(`No SemVerge release transaction named ${id} was found in ${repository}.`);
-    return 1;
+    throw new Error(`No SemVerge release transaction named ${id} was found in ${repository}.`);
   }
 
   const path = statePath ? resolve(cwd, statePath) : join(cwd, ".semverge", "release-state", `${id}.json`);
   const content = await readOptional(path);
   if (content === undefined) {
-    io.stderr(`Could not find ${id}. Set GITHUB_REPOSITORY for remote recovery or provide --state <path>.`);
-    return 1;
+    throw new Error(`Could not find ${id}. Set GITHUB_REPOSITORY for remote recovery or provide --state <path>.`);
   }
   let transaction;
   try {
@@ -347,8 +351,7 @@ async function recover(cwd: string, id: string, statePath: string | undefined, i
     transaction = parseReleaseTransactionBody(content);
   }
   if (!transaction || transaction.id !== id) {
-    io.stderr(`The transaction state at ${path} does not contain ${id}.`);
-    return 1;
+    throw new Error(`The transaction state at ${path} does not contain ${id}.`);
   }
 
   const persist = async (tx: import("./transaction.js").ReleaseTransaction) => {
@@ -369,14 +372,15 @@ async function recover(cwd: string, id: string, statePath: string | undefined, i
     persist
   );
   const finalTx = recoverRes.transaction ?? transaction;
-  io.stdout(releaseTransactionSummaryMarkdown(finalTx));
+  io.stdout(json
+    ? JSON.stringify({ evidence: "local-state", transaction: summarizeReleaseTransaction(finalTx) }, null, 2)
+    : releaseTransactionSummaryMarkdown(finalTx));
   return 0;
 }
 
 async function verify(cwd: string, target: string, statePath: string | undefined, configPath: string, json: boolean, io: CliIo): Promise<number> {
   if (!target || target.startsWith("-")) {
-    io.stderr("verify requires a release version, tag, transaction id, or GitHub release URL.");
-    return 1;
+    throw new Error("verify requires a release version, tag, transaction id, or GitHub release URL.");
   }
   const configContent = await readOptional(join(cwd, configPath)) ?? "";
   const config = parseConfig(configContent, configPath);
@@ -405,12 +409,18 @@ async function verify(cwd: string, target: string, statePath: string | undefined
   return report.status === "verified" ? 0 : report.status === "mismatch" ? 1 : 2;
 }
 
-export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), io: CliIo = defaultIo): Promise<number> {
-  const commandNames = new Set(["init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "mcp", "recover", "verify", "help"]);
+const commandNames = new Set(["init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "mcp", "recover", "verify", "version", "help"]);
+
+async function runCommand(argv: string[], cwd: string, io: CliIo): Promise<number> {
   const command = argv[0] && commandNames.has(argv[0]) ? argv[0] : "plan";
   const commandArgs = command === "plan" && argv[0] !== "plan" ? argv : argv.slice(1);
   if (command === "help" || command === "--help" || argv.includes("--help")) {
     io.stdout(usage());
+    return 0;
+  }
+  if (command === "version" || (argv.length === 1 && argv[0] === "--version") || (argv[0] === "--version" && argv[1] === "--json")) {
+    const version = semvergeVersion();
+    io.stdout(argv.includes("--json") ? JSON.stringify({ name: "semverge", version }) : version);
     return 0;
   }
   if (command === "mcp") {
@@ -473,7 +483,7 @@ export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), 
       return await doctor(cwd, configPath, io);
     }
     if (command === "recover") {
-      return await recover(cwd, remaining[0] ?? "", stateOption.value, io);
+      return await recover(cwd, remaining[0] ?? "", stateOption.value, json, io);
     }
     if (command === "verify") {
       return await verify(cwd, remaining[0] ?? "", stateOption.value, configPath, json, io);
@@ -482,7 +492,7 @@ export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), 
       return await plan(cwd, configPath, remaining.join(" "), io, summary);
     }
     if (command === "explain") {
-      return await explain(cwd, configPath, remaining.join(" "), io);
+      return await explain(cwd, configPath, remaining.join(" "), json, io);
     }
     if (command === "assist") {
       return await assist(cwd, configPath, remaining.join(" "), io);
@@ -491,7 +501,7 @@ export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), 
       return await infer(cwd, configPath, remaining.join(" "), bodyOption.value, labelsOption.value, filesOption.value, write || apply, inferWriteTarget, json, io);
     }
     if (command === "migrate") {
-      return await migrate(cwd, remaining[0] ?? "", write, force, io);
+      return await migrate(cwd, remaining[0] ?? "", write, force, json, io);
     }
     io.stderr(`Unknown command: ${command}\n\n${usage()}`);
     return 1;
@@ -499,6 +509,34 @@ export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), 
     io.stderr(error instanceof Error ? error.message : String(error));
     return 1;
   }
+}
+
+/**
+ * Runs one SemVerge command. With --json, a failure that produced no JSON report
+ * still prints one JSON error object on stdout, so callers can always parse stdout.
+ */
+export async function runCli(argv = process.argv.slice(2), cwd = process.cwd(), io: CliIo = defaultIo): Promise<number> {
+  if (!argv.includes("--json") || argv[0] === "mcp") {
+    return runCommand(argv, cwd, io);
+  }
+  let wroteStdout = false;
+  const errors: string[] = [];
+  const tracked: CliIo = {
+    stdout: (message) => {
+      wroteStdout = true;
+      io.stdout(message);
+    },
+    stderr: (message) => {
+      errors.push(message);
+      io.stderr(message);
+    }
+  };
+  const code = await runCommand(argv, cwd, tracked);
+  if (code !== 0 && !wroteStdout) {
+    const command = argv[0] && commandNames.has(argv[0]) ? argv[0] : "plan";
+    io.stdout(JSON.stringify({ status: "error", command, exitCode: code, message: errors.join("\n") || "SemVerge did not complete the command." }, null, 2));
+  }
+  return code;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
