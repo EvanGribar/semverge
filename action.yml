@@ -26,6 +26,14 @@ inputs:
     description: Calculate and print the release plan without writing branches, PRs, tags, or releases.
     required: false
     default: 'false'
+  snapshot:
+    description: On an open pull request, also pack an installable preview of the root package at a version such as 1.3.0-pr.42.g1a2b3c4.
+    required: false
+    default: 'false'
+  snapshot-publish:
+    description: Publish the preview to npm under the pr-<number> dist-tag. Never publishes pull requests from forks and never moves latest.
+    required: false
+    default: 'false'
   monitor-tag:
     description: Optional release tag to monitor during an explicit schedule or workflow_dispatch run.
     required: false
@@ -38,6 +46,10 @@ outputs:
     description: On an open pull request, the change type SemVerge read from its title, labels or semverge block.
   release-pr:
     description: URL of the maintained release pull request, when one is created.
+  snapshot-version:
+    description: On an open pull request with snapshot enabled, the preview version that was built.
+  snapshot-tarball:
+    description: On an open pull request with snapshot enabled, the path of the packed preview tarball.
   release-url:
     description: URL of the GitHub release, when one is published.
   release-channel:

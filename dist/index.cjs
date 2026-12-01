@@ -13511,6 +13511,43 @@ async function assertWorkspaceAtCommit(workspace, mergeSha, readHead = readWorks
   }
 }
 
+// src/snapshot.ts
+function snapshotVersion(input2) {
+  const parsed = parseVersion(input2.baseVersion.trim());
+  if (!parsed) {
+    throw new Error(`SemVerge cannot build a preview version from ${input2.baseVersion}; it is not valid semver.`);
+  }
+  if (!Number.isInteger(input2.pullRequest) || input2.pullRequest <= 0) {
+    throw new Error("SemVerge preview builds require a pull request number.");
+  }
+  const sha = input2.sha.trim().toLowerCase();
+  if (!/^[0-9a-f]{7,40}$/.test(sha)) {
+    throw new Error(`SemVerge preview builds require a commit SHA, not ${input2.sha || "<missing>"}.`);
+  }
+  return formatVersion({ ...parsed, prerelease: ["pr", String(input2.pullRequest), `g${sha.slice(0, 7)}`], build: [] });
+}
+function snapshotBaseVersion(nextVersion, currentVersion) {
+  if (nextVersion && parseVersion(nextVersion)) {
+    return nextVersion;
+  }
+  if (currentVersion && parseVersion(currentVersion)) {
+    return bumpVersion(currentVersion, "patch");
+  }
+  throw new Error("SemVerge preview builds need a current version from a release tag or package.json.");
+}
+function withPackageVersion(content, version) {
+  const value = JSON.parse(content);
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("package.json must contain a JSON object.");
+  }
+  const indent = content.match(/^[ \t]+(?=")/m)?.[0] ?? "  ";
+  const trailing = content.endsWith("\n") ? "\n" : "";
+  return `${JSON.stringify({ ...value, version }, null, indent)}${trailing}`;
+}
+function snapshotDistTag(pullRequest) {
+  return `pr-${pullRequest}`;
+}
+
 // src/pr-check.ts
 var MISSING_CHANGE_TYPE_MESSAGE = "SemVerge cannot tell what kind of change this pull request is, so it cannot plan the version bump. Start the title with a conventional type (feat:, fix:, perf:, docs:, chore:, refactor:, test:, ci:, build:; add ! for a breaking change), or add one of the labels ship:feature, ship:fix, ship:breaking, ship:internal, ship:docs, ship:skip, or set type in a <!-- semverge --> block in the description.";
 function evaluatePullRequestReleaseCheck(input2) {
@@ -15768,10 +15805,10 @@ var PULL_REQUEST_CHECK_ACTIONS = /* @__PURE__ */ new Set(["opened", "synchronize
 function annotationText(value) {
   return value.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
-async function checkPullRequest(client, pr, config) {
+async function checkPullRequest(client, pr, config, options = {}) {
   if (isSemVergeReleasePullRequest(pr, config)) {
     log(`#${pr.number} is the SemVerge release pull request; the release check does not apply.`);
-    return;
+    return null;
   }
   const tag = await latestReleaseTag(client, config);
   const currentVersion = tag ? tag.startsWith(config.release.tagPrefix) ? tag.slice(config.release.tagPrefix.length) : tag : null;
@@ -15802,11 +15839,77 @@ async function checkPullRequest(client, pr, config) {
   setOutput("bump", check.bump);
   setOutput("version", check.nextVersion ?? check.currentVersion ?? "");
   const level = check.status === "pass" ? "notice" : "error";
-  process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}
+  if (options.annotate !== false || check.status === "fail") {
+    process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}
 `);
+  }
   if (check.status === "fail") {
     throw new Error(check.message);
   }
+  return check;
+}
+async function buildPullRequestPreview(pr, check, publish) {
+  const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
+  const manifestPath = (0, import_node_path4.join)(workspace, "package.json");
+  if (!(0, import_node_fs.existsSync)(manifestPath)) {
+    throw new Error("SemVerge preview builds need a package.json at the workspace root.");
+  }
+  const original = (0, import_node_fs.readFileSync)(manifestPath, "utf8");
+  const manifest = JSON.parse(original);
+  if (!manifest.name || manifest.private === true) {
+    throw new Error("SemVerge preview builds need a named, non-private root package; workspace previews are not supported yet.");
+  }
+  const version = snapshotVersion({
+    baseVersion: snapshotBaseVersion(check.nextVersion, check.currentVersion ?? manifest.version),
+    pullRequest: pr.number,
+    sha: pr.head.sha
+  });
+  const destination = (0, import_node_path4.join)(workspace, ".semverge-preview");
+  (0, import_node_fs.mkdirSync)(destination, { recursive: true });
+  let tarball;
+  (0, import_node_fs.writeFileSync)(manifestPath, withPackageVersion(original, version));
+  try {
+    const { stdout } = await exec2(`npm pack --json --pack-destination "${destination}"`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
+    const packed = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\[/m))));
+    const filename = packed[0]?.filename;
+    if (!filename) {
+      throw new Error("npm pack did not report a tarball.");
+    }
+    tarball = (0, import_node_path4.join)(destination, (0, import_node_path4.basename)(filename));
+  } finally {
+    (0, import_node_fs.writeFileSync)(manifestPath, original);
+  }
+  setOutput("snapshot-version", version);
+  setOutput("snapshot-tarball", tarball);
+  const distTag = snapshotDistTag(pr.number);
+  const lines = [
+    `### SemVerge preview build for #${pr.number}`,
+    "",
+    `Built \`${manifest.name}@${version}\` from ${pr.head.sha.slice(0, 7)}.`,
+    ""
+  ];
+  if (publish) {
+    const baseRepository = process.env.GITHUB_REPOSITORY ?? "";
+    if (!pr.head.repo?.full_name || pr.head.repo.full_name !== baseRepository) {
+      throw new Error("SemVerge does not publish previews of pull requests from forks; the tarball was built but not published.");
+    }
+    if (await npmVersionExists(manifest.name, version, workspace)) {
+      log(`${manifest.name}@${version} is already in the registry; the preview was not published again.`);
+    } else {
+      await exec2(`npm publish "${tarball}" --tag ${distTag}`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
+    }
+    lines.push("Install it with:", "", "```sh", `npm install ${manifest.name}@${distTag}`, "```", "");
+  } else {
+    lines.push(`The tarball is \`${(0, import_node_path4.basename)(tarball)}\`. Download it from this run's artifacts, then install it with:`, "", "```sh", `npm install ./${(0, import_node_path4.basename)(tarball)}`, "```", "");
+  }
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) {
+    (0, import_node_fs.appendFileSync)(summaryFile, `${lines.join("\n")}
+`);
+  }
+  log(lines.join("\n"));
+  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${manifest.name}@${version}${publish ? `, published under the ${distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}
+`);
 }
 async function run() {
   const token = input("github-token") || process.env.GITHUB_TOKEN || "";
@@ -15835,7 +15938,11 @@ async function run() {
     return;
   }
   if (eventName === "pull_request" && "pull_request" in event && event.pull_request && PULL_REQUEST_CHECK_ACTIONS.has(event.action ?? "")) {
-    await checkPullRequest(client, event.pull_request, config);
+    const snapshot = input("snapshot").toLowerCase() === "true";
+    const check = await checkPullRequest(client, event.pull_request, config, { annotate: !snapshot });
+    if (snapshot && check) {
+      await buildPullRequestPreview(event.pull_request, check, input("snapshot-publish").toLowerCase() === "true");
+    }
     return;
   }
   if (eventName === "schedule" || eventName === "workflow_dispatch") {

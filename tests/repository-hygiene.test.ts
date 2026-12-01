@@ -108,6 +108,15 @@ describe("repository trust surfaces", () => {
     expect(existsSync(join(root, "demo/recovery/package-lock.json"))).toBe(true);
   });
 
+  it("builds pull request previews read-only, without secrets or publishing", () => {
+    const content = readFileSync(join(root, ".github/workflows/preview.yml"), "utf8");
+    const workflow = yamlFile(".github/workflows/preview.yml");
+    expect(content).not.toContain("pull_request_target");
+    expect(content).not.toContain("secrets.");
+    expect(content).not.toContain("snapshot-publish");
+    expect(workflow.permissions).toEqual({ contents: "read", "pull-requests": "read" });
+  });
+
   it("keeps the external-consumer proof pinned and read-only", () => {
     const path = "fixtures/external-consumer/.github/workflows/semverge.yml";
     const content = readFileSync(join(root, path), "utf8");

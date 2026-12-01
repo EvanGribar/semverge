@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, statSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, readdirSync, writeFileSync } from "node:fs";
 import { exec as execCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, relative, join, basename, sep } from "node:path";
@@ -15,6 +15,7 @@ import { compareVersions, parseVersion } from "./semver.js";
 import { assertNpmProvenanceEnvironment, npmPublishCommand, npmVersionExists } from "./npm.js";
 import { ociImageVersionDigest, ociImageVersionExists, parseOciImageRepository, publishConfigForEcosystem, publisherName, registryVersionExists, renderOciPublishCommand } from "./registries.js";
 import { assertWorkspaceAtCommit } from "./workspace-integrity.js";
+import { snapshotBaseVersion, snapshotDistTag, snapshotVersion, withPackageVersion } from "./snapshot.js";
 import { evaluatePullRequestReleaseCheck, pullRequestReleaseCheckAnnotation, pullRequestReleaseCheckMarkdown } from "./pr-check.js";
 import { advanceReleaseTransaction, createReleaseTransaction, mergeReleaseTransactions, parseReleaseTransactionBody, recordReleaseTransactionEvent, releaseTransactionBody, updateReleaseTransactionBody, type ReleaseTransaction } from "./transaction.js";
 import { createPluginRegistryFromConfig, runTransactionOwnedPluginHook, type ReleasePluginPackage } from "./plugin-sdk.js";
@@ -1154,10 +1155,10 @@ function annotationText(value: string): string {
 
 // Runs on open pull requests with a read-only token. It reads the base branch's latest
 // release tag and pending changes, never runs configured commands, and never writes to GitHub.
-async function checkPullRequest(client: GitHubClient, pr: GitHubPullRequest, config: SemVergeConfig): Promise<void> {
+async function checkPullRequest(client: GitHubClient, pr: GitHubPullRequest, config: SemVergeConfig, options: { annotate?: boolean } = {}): Promise<ReturnType<typeof evaluatePullRequestReleaseCheck> | null> {
   if (isSemVergeReleasePullRequest(pr, config)) {
     log(`#${pr.number} is the SemVerge release pull request; the release check does not apply.`);
-    return;
+    return null;
   }
   const tag = await latestReleaseTag(client, config);
   const currentVersion = tag ? (tag.startsWith(config.release.tagPrefix) ? tag.slice(config.release.tagPrefix.length) : tag) : null;
@@ -1187,10 +1188,79 @@ async function checkPullRequest(client: GitHubClient, pr: GitHubPullRequest, con
   setOutput("bump", check.bump);
   setOutput("version", check.nextVersion ?? check.currentVersion ?? "");
   const level = check.status === "pass" ? "notice" : "error";
-  process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}\n`);
+  if (options.annotate !== false || check.status === "fail") {
+    process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}\n`);
+  }
   if (check.status === "fail") {
     throw new Error(check.message);
   }
+  return check;
+}
+
+// Builds an installable preview of an open pull request: the package at a version such as
+// 1.3.0-pr.42.g1a2b3c4, packed into a tarball. It runs the package's own pack scripts, like any
+// CI build of the pull request. It publishes only when asked to, never for a fork, and only
+// under the pr-<number> dist-tag, so `latest` never moves.
+async function buildPullRequestPreview(pr: GitHubPullRequest, check: NonNullable<Awaited<ReturnType<typeof checkPullRequest>>>, publish: boolean): Promise<void> {
+  const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
+  const manifestPath = join(workspace, "package.json");
+  if (!existsSync(manifestPath)) {
+    throw new Error("SemVerge preview builds need a package.json at the workspace root.");
+  }
+  const original = readFileSync(manifestPath, "utf8");
+  const manifest = JSON.parse(original) as { name?: string; version?: string; private?: boolean; workspaces?: unknown };
+  if (!manifest.name || manifest.private === true) {
+    throw new Error("SemVerge preview builds need a named, non-private root package; workspace previews are not supported yet.");
+  }
+  const version = snapshotVersion({
+    baseVersion: snapshotBaseVersion(check.nextVersion, check.currentVersion ?? manifest.version),
+    pullRequest: pr.number,
+    sha: pr.head.sha
+  });
+  const destination = join(workspace, ".semverge-preview");
+  mkdirSync(destination, { recursive: true });
+  let tarball: string;
+  writeFileSync(manifestPath, withPackageVersion(original, version));
+  try {
+    const { stdout } = await exec(`npm pack --json --pack-destination "${destination}"`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
+    const packed = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\[/m)))) as Array<{ filename?: string }>;
+    const filename = packed[0]?.filename;
+    if (!filename) {
+      throw new Error("npm pack did not report a tarball.");
+    }
+    tarball = join(destination, basename(filename));
+  } finally {
+    writeFileSync(manifestPath, original);
+  }
+  setOutput("snapshot-version", version);
+  setOutput("snapshot-tarball", tarball);
+  const distTag = snapshotDistTag(pr.number);
+  const lines = [
+    `### SemVerge preview build for #${pr.number}`,
+    "",
+    `Built \`${manifest.name}@${version}\` from ${pr.head.sha.slice(0, 7)}.`,
+    ""
+  ];
+  if (publish) {
+    const baseRepository = process.env.GITHUB_REPOSITORY ?? "";
+    if (!pr.head.repo?.full_name || pr.head.repo.full_name !== baseRepository) {
+      throw new Error("SemVerge does not publish previews of pull requests from forks; the tarball was built but not published.");
+    }
+    if (await npmVersionExists(manifest.name, version, workspace)) {
+      log(`${manifest.name}@${version} is already in the registry; the preview was not published again.`);
+    } else {
+      await exec(`npm publish "${tarball}" --tag ${distTag}`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
+    }
+    lines.push("Install it with:", "", "```sh", `npm install ${manifest.name}@${distTag}`, "```", "");
+  } else {
+    lines.push(`The tarball is \`${basename(tarball)}\`. Download it from this run's artifacts, then install it with:`, "", "```sh", `npm install ./${basename(tarball)}`, "```", "");
+  }
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) {
+    appendFileSync(summaryFile, `${lines.join("\n")}\n`);
+  }
+  log(lines.join("\n"));
+  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${manifest.name}@${version}${publish ? `, published under the ${distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}\n`);
 }
 
 export async function run(): Promise<void> {
@@ -1221,7 +1291,11 @@ export async function run(): Promise<void> {
     return;
   }
   if (eventName === "pull_request" && "pull_request" in event && event.pull_request && PULL_REQUEST_CHECK_ACTIONS.has(event.action ?? "")) {
-    await checkPullRequest(client, event.pull_request, config);
+    const snapshot = input("snapshot").toLowerCase() === "true";
+    const check = await checkPullRequest(client, event.pull_request, config, { annotate: !snapshot });
+    if (snapshot && check) {
+      await buildPullRequestPreview(event.pull_request, check, input("snapshot-publish").toLowerCase() === "true");
+    }
     return;
   }
   if (eventName === "schedule" || eventName === "workflow_dispatch") {

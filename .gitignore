@@ -10,3 +10,4 @@ platform/build/
 *.sqlite-shm
 .impeccable/review/
 tests/scratch/
+.semverge-preview/

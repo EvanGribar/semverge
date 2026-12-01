@@ -102,6 +102,8 @@ jobs:
 It needs only read permissions, so it is safe on pull requests from forks. A pull request states its type with a conventional title (`feat:`, `fix:`, `docs:` and so on), a `ship:` label, or `type` in a `<!-- semverge -->` block.
 
 
+Add `snapshot: 'true'` to the same kind of workflow to also pack an installable preview of each pull request, at a version such as `1.3.0-pr.42.g1a2b3c4`. See [preview builds](docs/preview-builds.md).
+
 ## Local CLI (source checkout only)
 
 **The CLI is not published to npm.** The supported installation for consumers is the GitHub Action above. For local CLI development, clone and build the source:

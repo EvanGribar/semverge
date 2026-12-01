@@ -1,0 +1,43 @@
+name: Preview build
+
+# Packs an installable preview of SemVerge for every pull request, at a version such as
+# 0.15.0-pr.42.g1a2b3c4, and attaches the tarball to the run. It has no secrets and does
+# not publish; see docs/preview-builds.md to publish previews under a pr-<number> tag.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: preview build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: semverge
+        uses: ./
+        with:
+          github-token: ${{ github.token }}
+          snapshot: 'true'
+      - if: steps.semverge.outputs.snapshot-tarball != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: semverge-preview-pr-${{ github.event.pull_request.number }}
+          path: ${{ steps.semverge.outputs.snapshot-tarball }}
+          if-no-files-found: error
+          retention-days: 14
