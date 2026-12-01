@@ -40,12 +40,16 @@ Other workspaces:
 | `src/release-operations.ts` | Local plan, readiness, explain and inspect operations shared by the CLI and MCP |
 | `src/release.ts`, `src/workspace-release.ts`, `src/semver.ts`, `src/changes.ts` | Version planning |
 | `src/transaction.ts`, `src/plugin-sdk.ts` | Durable release transactions and the transactional plugin SDK |
+| `src/pr-check.ts`, `src/snapshot.ts` | Pull request release check and preview builds, shared by the Action and the CLI |
+| `src/ci-context.ts`, `src/local-history.ts` | GitLab CI merge request context and local tag and commit history for `semverge check` and `preview` |
 | `src/verification.ts`, `src/health.ts` | Post-release verification |
 | `src/registries.ts`, `src/npm.ts`, `src/version-*.ts` | Registry adapters and version file updaters |
 | `src/ai.ts`, `src/release-assistance.ts`, `src/metadata-inference.ts` | Optional, advisory AI features |
 | `tests/` | Vitest suites; `tests/conformance/` covers edge cases; golden files live in `tests/fixtures/` |
 | `fixtures/` | Fixture repositories used by `tests/fixture-repos.test.ts` |
 | `docs/` | User and design documentation; `docs/agent-first.md` covers MCP use |
+| `demo/recovery/` | Recovery demo against a local Verdaccio registry; its own npm project (`npm ci && npm run demo`) |
+| `templates/gitlab/` | GitLab CI template for `semverge check` and `semverge preview` |
 | `plugins/semverge/` | Agent plugin (skills plus an HTTP MCP config for the Cloud endpoint) |
 | `.agents/` | Tool-specific rules and a workflow skill that point back to this file |
 
@@ -75,7 +79,7 @@ MCP tools: `analyze_repository`, `plan_release`, `explain_release`, `check_readi
 
 For scripted CLI use:
 
-- `plan`, `readiness` and `inspect` always print JSON. `doctor`, `explain`, `infer`, `migrate`, `recover`, `verify` and `version` print JSON with `--json`.
+- `plan`, `readiness` and `inspect` always print JSON. `check`, `preview`, `doctor`, `explain`, `infer`, `migrate`, `recover`, `verify` and `version` print JSON with `--json`.
 - With `--json`, a failure that produced no report prints `{"status":"error","command":...,"exitCode":...,"message":...}` on stdout; the message also goes to stderr.
 - Exit codes: `0` success; `1` error, blocked readiness, verification mismatch or invalid configuration; `2` incomplete evidence (`readiness` unverified, `inspect` unavailable, `verify` unavailable).
 - Nothing prompts or reads stdin, so every command is safe to run non-interactively.

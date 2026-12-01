@@ -15,6 +15,12 @@ import { parseReleaseTransaction, parseReleaseTransactionBody, recordReleaseTran
 import { createPluginRegistryFromConfig, runTransactionOwnedPluginHook } from "./plugin-sdk.js";
 import { verifyRelease, verificationReportJson, verificationReportMarkdown } from "./verification.js";
 import { semvergeVersion } from "./version.js";
+import { changeRequestFromEnvironment, type ChangeRequestOverrides } from "./ci-context.js";
+import { latestLocalReleaseTag, localChangesSince } from "./local-history.js";
+import { evaluatePullRequestReleaseCheck, pullRequestReleaseCheckMarkdown, type PullRequestReleaseCheck } from "./pr-check.js";
+import { packPreview, previewMarkdown } from "./snapshot.js";
+import { npmVersionExists } from "./npm.js";
+import { readPackageVersion } from "./version-files.js";
 
 export const DEFAULT_CONFIG_TEMPLATE = `# SemVerge configuration. Remove this file to use zero-configuration defaults.
 release:
@@ -67,6 +73,9 @@ function usage(): string {
     "  recover <release-id> Inspect durable release state and print the safe next action",
     "  verify <release>      Verify a release transaction and its external publication evidence",
     "  version              Print the installed SemVerge version",
+    "  check                Release-check a merge request: bump, next version, notes lines;",
+    "                       fails when the change type is missing (GitLab CI or --title)",
+    "  preview              Run check, then pack an installable preview build of the root package",
     "",
     "Options:",
     "  --config <path>      Read a different configuration file",
@@ -82,6 +91,11 @@ function usage(): string {
     "  --write              Write a migration-generated .semverge.yml (migrate only)",
     "  --detect             Let init include detected workspace and release-tool guidance",
     "  --force              Allow init to replace an existing configuration file",
+    "  --title <text>       Change title for check or preview outside a merge request pipeline",
+    "  --number <n>         Merge or pull request number for check or preview",
+    "  --sha <sha>          Commit under review; --base-sha <sha> the target branch commit",
+    "  --report <path>      Write check results as a dotenv file (GitLab artifacts:reports:dotenv)",
+    "  --publish            Publish the preview under the pr-<number> dist-tag (never for forks)",
     "  --version            Print the installed SemVerge version",
     "  --help               Show this help",
     "",
@@ -409,7 +423,76 @@ async function verify(cwd: string, target: string, statePath: string | undefined
   return report.status === "verified" ? 0 : report.status === "mismatch" ? 1 : 2;
 }
 
-const commandNames = new Set(["init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "mcp", "recover", "verify", "version", "help"]);
+function dotenvValue(value: string): string {
+  return /^[A-Za-z0-9._+-]*$/.test(value) ? value : JSON.stringify(value);
+}
+
+function checkDotenv(check: PullRequestReleaseCheck): string {
+  const entries: Array<[string, string]> = [
+    ["SEMVERGE_CHECK", check.status],
+    ["SEMVERGE_CHANGE_TYPE", check.changeType ?? ""],
+    ["SEMVERGE_BUMP", check.bump],
+    ["SEMVERGE_CURRENT_VERSION", check.currentVersion ?? ""],
+    ["SEMVERGE_NEXT_VERSION", check.nextVersion ?? ""]
+  ];
+  return `${entries.map(([key, value]) => `${key}=${dotenvValue(value)}`).join("\n")}\n`;
+}
+
+async function checkChange(cwd: string, configPath: string, overrides: ChangeRequestOverrides, options: { json: boolean; report?: string; preview: boolean; publish: boolean }, io: CliIo): Promise<number> {
+  const config = parseConfig(await readOptional(join(cwd, configPath)) ?? "", configPath);
+  const change = changeRequestFromEnvironment(process.env, overrides);
+  const tag = await latestLocalReleaseTag(cwd, config.release.tagPrefix).catch(() => null);
+  const packageJson = await readOptional(join(cwd, "package.json"));
+  const currentVersion = tag?.version ?? (packageJson ? readPackageVersion(packageJson) : undefined);
+  const pendingChanges = change.baseSha ? await localChangesSince(cwd, tag?.tag ?? null, change.baseSha) : undefined;
+  const check = evaluatePullRequestReleaseCheck({
+    title: change.title,
+    body: change.body,
+    labels: change.labels,
+    ...(change.number !== undefined ? { number: change.number } : {}),
+    ...(change.url ? { url: change.url } : {}),
+    ...(currentVersion ? { currentVersion } : {}),
+    ...(pendingChanges ? { pendingChanges } : {}),
+    config
+  });
+  if (options.report) {
+    await writeFile(resolve(cwd, options.report), checkDotenv(check));
+  }
+  const label = change.number !== undefined ? `!${change.number}` : undefined;
+  let previewReport: Awaited<ReturnType<typeof packPreview>> | undefined;
+  if (options.preview && check.status === "pass") {
+    if (!change.number || !change.sha) {
+      throw new Error("preview needs a merge request number and commit; run it in a merge request pipeline or pass --number and --sha.");
+    }
+    if (options.publish && change.fromFork) {
+      throw new Error("SemVerge does not publish previews of merge requests from forks.");
+    }
+    previewReport = await packPreview({
+      workspace: cwd,
+      ...(check.nextVersion ? { nextVersion: check.nextVersion } : {}),
+      ...(check.currentVersion ? { currentVersion: check.currentVersion } : {}),
+      number: change.number,
+      sha: change.sha,
+      publish: options.publish
+    }, npmVersionExists);
+  }
+  if (options.json) {
+    io.stdout(JSON.stringify({ provider: change.provider, check, ...(previewReport ? { preview: previewReport } : {}) }, null, 2));
+  } else {
+    const heading = pullRequestReleaseCheckMarkdown(check).replace(/^### SemVerge release check/, `### SemVerge release check${label ? ` for ${label}` : ""}`);
+    io.stdout(heading);
+    if (previewReport) {
+      io.stdout(previewMarkdown(previewReport, label ?? "this change", change.sha ?? "", "this job's artifacts"));
+    }
+  }
+  if (check.status === "fail") {
+    if (!options.json) io.stderr(check.message);
+    return 1;
+  }
+  return 0;
+}
+
+const commandNames = new Set(["check", "preview", "init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "mcp", "recover", "verify", "version", "help"]);
 
 async function runCommand(argv: string[], cwd: string, io: CliIo): Promise<number> {
   const command = argv[0] && commandNames.has(argv[0]) ? argv[0] : "plan";
@@ -448,18 +531,34 @@ async function runCommand(argv: string[], cwd: string, io: CliIo): Promise<numbe
   const filesOption = option(labelsOption.rest, "--files");
   const applyOption = option(filesOption.rest, "--apply");
   const writeOption = option(applyOption.rest, "--write");
+  const changeOptions = ["--title", "--number", "--sha", "--base-sha", "--report"].reduce((state, name) => {
+    const parsed = option(state.rest, name);
+    return { rest: parsed.rest, values: { ...state.values, [name]: parsed.value } };
+  }, { rest: writeOption.rest, values: {} as Record<string, string | undefined> });
   const force = commandArgs.includes("--force");
   const detect = commandArgs.includes("--detect");
   const write = commandArgs.includes("--write");
   const apply = commandArgs.includes("--apply");
   const json = commandArgs.includes("--json");
   const summary = command === "plan" && commandArgs.includes("--summary");
-  const remaining = writeOption.rest.filter((arg) => arg !== "--force" && arg !== "--write" && arg !== "--json" && !(summary && arg === "--summary"));
+  const publish = commandArgs.includes("--publish");
+  const remaining = changeOptions.rest.filter((arg) => arg !== "--force" && arg !== "--write" && arg !== "--json" && arg !== "--publish" && !(summary && arg === "--summary"));
   const inferWriteTarget = applyOption.value ?? (write ? writeOption.value : undefined);
 
   try {
     if (command === "init") {
       return await init(cwd, force, detect, io);
+    }
+    if (command === "check" || command === "preview") {
+      const overrides: ChangeRequestOverrides = {
+        ...(changeOptions.values["--title"] !== undefined ? { title: changeOptions.values["--title"] } : {}),
+        ...(bodyOption.value !== undefined ? { body: bodyOption.value } : {}),
+        ...(labelsOption.value !== undefined ? { labels: labelsOption.value } : {}),
+        ...(changeOptions.values["--number"] !== undefined ? { number: changeOptions.values["--number"] } : {}),
+        ...(changeOptions.values["--sha"] !== undefined ? { sha: changeOptions.values["--sha"] } : {}),
+        ...(changeOptions.values["--base-sha"] !== undefined ? { baseSha: changeOptions.values["--base-sha"] } : {})
+      };
+      return await checkChange(cwd, configPath, overrides, { json, report: changeOptions.values["--report"], preview: command === "preview", publish }, io);
     }
     if (command === "doctor" && json) {
       const report = await analyzeLocalRepository(cwd, configPath);

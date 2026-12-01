@@ -104,6 +104,8 @@ It needs only read permissions, so it is safe on pull requests from forks. A pul
 
 Add `snapshot: 'true'` to the same kind of workflow to also pack an installable preview of each pull request, at a version such as `1.3.0-pr.42.g1a2b3c4`. See [preview builds](docs/preview-builds.md).
 
+On GitLab, the same release check and preview builds run in merge request pipelines through `semverge check` and `semverge preview`. See [SemVerge on GitLab CI](docs/gitlab.md). Release publication runs on GitHub Actions only.
+
 ## Local CLI (source checkout only)
 
 **The CLI is not published to npm.** The supported installation for consumers is the GitHub Action above. For local CLI development, clone and build the source:
