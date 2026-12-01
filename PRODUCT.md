@@ -1,73 +1,37 @@
-# semverge
+# SemVerge
 
-<!-- impeccable:product-schema 1 -->
+## In one sentence
 
-## Platform
-
-web
+SemVerge stops updates to an AI tool from quietly breaking the assistants that use it.
 
 ## Users
 
-Developers and maintainers who ship and operate software. The foundation supports
-one authenticated operator workspace; the ambition is a commercially hosted and
-self-hosted platform for teams.
+People who build MCP servers and release them from GitHub, and teams whose agents depend on MCP servers built by someone else.
 
-## Product Purpose
+## The problem
 
-Help developers ship, monitor, maintain and recover software by connecting what
-changed, what was affected and what action is supported by evidence.
+Agents, saved prompts, skills, scripts and cached tool lists are written against what an MCP server showed at one moment. Renaming a tool or an input breaks them, often without a clear error. Server authors set the version number by hand from pull request titles, so these breaks regularly ship as minor or patch releases and nobody downstream is warned.
 
-## Positioning
+## What SemVerge is
 
-Evolve the existing deterministic release engine into a cohesive reliability and
-operations platform. Release intent, readiness and publication evidence contribute
-context to operational signals and incident response. Correlation is not causation.
+1. A saved picture of what a server shows agents (`agent-interface.json`), committed like a lockfile.
+2. A pull request check that explains each change in plain English and fails on an undeclared break.
+3. A release Action whose version number and release notes follow what actually changed for agents since the last release, whatever the pull request titles said.
+4. A daily watch for teams that depend on someone else's server.
 
-## Operating Context
+## What sets it apart
 
-Existing GitHub Action and local CLI remain the release authority. The separate
-web runtime uses a persistent catalog, real HTTP observations, imported release
-transactions and an incident timeline. It must work without paid infrastructure.
+Several tools now detect MCP schema drift or gate pull requests on it. Detection alone is easy: a coding agent can diff two JSON files in seconds. What SemVerge adds is the release: it keeps a baseline per release and makes the version and the notes honest on every release, automatically. Rust has this with release-plz and cargo-semver-checks. MCP servers did not.
 
-## Capabilities and Constraints
+## Not in scope
 
-The foundation's four connected areas are Overview, Releases, Monitoring and
-Incidents. Future product areas are Errors, Maintenance and Recovery. Do not
-present them as implemented. No fake metrics, decorative dashboards, automatic
-production deployments, payments or artificial commercial restrictions.
+- Monitoring, dashboards, incidents or hosted services.
+- Calling tools or judging what they return. SemVerge only reads the lists a server publishes.
+- Publishing to npm or other registries by default. The code exists but is off unless configured.
 
-Preserve existing release functionality and compatibility. Avoid premature
-distributed systems and expensive enterprise architecture. A complete,
-demonstrable milestone takes precedence over a shallow implementation of the
-entire roadmap. Runtime and implementation details live in `platform/README.md`.
+## Principles
 
-## Brand Commitments
-
-Name: semverge. The primary direct brand reference is the user's monochrome
-Sero board (`IMG_7295.PNG`): near-black fields, silver/white directional light,
-light sans-serif lettering and sculptural repeated forms. Earlier references
-included electric blue; the direct monochrome reference now leads. Interpret
-the references as inspiration; do not copy their logos or
-marketing claims. The user requires the quality and care of Linear, Vercel and
-Stripe, a cohesive product, and no generic AI-generated SaaS aesthetic.
-
-## Evidence on Hand
-
-Actual release engine and tests; recorded transaction schemas; a tested platform
-API and worker with real HTTP failure/recovery tests. No customer testimonials,
-adoption metrics, uptime claims, global probes, error SDK or hosted production
-service are established. A demonstration must be explicitly identified and use
-actual observations rather than invented history.
-
-## Product Principles
-
-- Keep deterministic release decisions and publication authority intact.
-- Make service/environment context explicit across every product area.
-- Give every control a working, evidence-backed behavior.
-- Keep unknown and stale states visible.
-- Earn open-source trust through inspectable code, tests and honest boundaries.
-
-## Accessibility & Inclusion
-
-Keyboard-operable forms and navigation, readable status labels beyond color,
-responsive layouts, visible focus, and reduced-motion support.
+- Release decisions come from fixed rules, never from an AI model.
+- Plain English first. Every change says who it affects and what to do.
+- Never run configured commands from MCP tools. Never call a server's tools.
+- Fail closed when the current release can't be checked.

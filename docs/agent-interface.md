@@ -67,7 +67,19 @@ The check passes when:
 
 It also fails when `agent-interface.json` is out of date, because the saved file is how reviewers see what changed. Run `interface snapshot` again and commit the file with your change. The diff of that file shows reviewers exactly what agents will see.
 
-Because SemVerge reads the same pull request titles and labels when it releases, a declared break also gets the major version it needs.
+## Releases follow what agents see
+
+If you also release with SemVerge's main Action (`EvanGribar/semverge`), the release reads `agent-interface.json` at your last release tag and at the commit being released, and compares them:
+
+- If anything would break agents, the release is major, whatever the pull request titles and labels said.
+- If agents only gained things, the release is at least minor.
+- If only wording changed, the release is at least a patch.
+- The release notes get a "Changes for agents" section that lists every change in plain English, and each break is listed again under "Action required" and in the migration guide.
+
+The pull request check is the early warning; the release is the backstop. A break that slipped through, for example because someone committed the new file but labelled the pull request as a fix, still gets a major version.
+
+This needs the saved file in both places. The first release after you add `agent-interface.json` has nothing to compare against, so it follows the pull request titles and labels as usual. If the file at the last release tag can't be read, SemVerge skips the comparison and says so in the log, because a file that was already released can't be fixed. If the current file can't be read, the release stops until you fix it.
+
 
 ## Watching a server you depend on
 

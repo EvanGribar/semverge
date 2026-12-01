@@ -4,13 +4,13 @@ Instructions for coding agents (Claude Code, Codex, Cursor, Copilot, Gemini, Ant
 
 ## What SemVerge is
 
-SemVerge is release-readiness automation for Node.js and GitHub. A GitHub Action (`action.yml`, bundled to `dist/index.cjs`) plans versions from pull-request metadata and conventional commits, prepares release PRs, publishes packages and GitHub releases idempotently, and verifies the result. The same deterministic engine is exposed as a CLI (`lib/cli.js` after a build) and as a read-only local MCP server (`semverge mcp`).
+SemVerge stops updates to an AI tool from quietly breaking the assistants that use it. Its core is the agent interface check: it records what an MCP server shows agents (tools, prompts, resources and their input schemas) in a committed `agent-interface.json`, compares it with the last release, and makes the release version and notes follow what actually changed. A GitHub Action (`action.yml`, bundled to `dist/index.cjs`) plans versions from pull-request metadata plus that comparison, prepares release PRs and GitHub releases, and verifies the result. A second Action (`agent-interface/action.yml`) runs the check on pull requests. The same deterministic engine is exposed as a CLI (`lib/cli.js` after a build) and as a read-only local MCP server (`semverge mcp`).
 
 The release engine is deterministic. Optional AI assistance is advisory only and can never change a version, readiness result, publication or transaction state. Keep it that way.
 
 ## Setup and commands
 
-Use pnpm (CI pins 10.32.1) and Node 20 or newer. Do not use npm in the root package; `cloud/` and `website/` are separate npm projects with their own lockfiles.
+Use pnpm (CI pins 10.32.1) and Node 20 or newer. Do not use npm in this repository.
 
 ```sh
 pnpm install --frozen-lockfile   # install
@@ -22,19 +22,16 @@ pnpm bundle                      # rebuild the Action bundle in dist/
 pnpm verify                      # typecheck + test + build + bundle; run before finishing
 ```
 
-`pnpm verify` is the definition of done for changes to the root package. CI runs it on Linux, macOS and Windows with Node 20, 22 and 24, then fails if `dist/index.cjs` or `dist/index.cjs.map` differ from the committed files.
-
-Other workspaces:
-
-- `cloud/` (Next.js app and its HTTP MCP endpoint): `cd cloud && npm ci && npm test && npm run build && npm run test:mcp`.
-- `platform/` (single-operator reliability workspace, Node 24.13.x): `pnpm platform:build && pnpm platform:test`.
-- `website/` (static marketing site): `cd website && npm ci && npm run build`.
+`pnpm verify` is the definition of done for changes to the root package. CI runs it on Linux, macOS and Windows with Node 20, 22 and 24, then fails if either committed bundle (`dist/` or `agent-interface/dist/`) differs from the rebuilt one.
 
 ## Repository map
 
 | Path | Contents |
 | --- | --- |
 | `src/action.ts` | GitHub Action entry point; bundled into `dist/index.cjs` |
+| `src/agent-interface.ts`, `src/mcp-probe.ts`, `src/interface-diff.ts`, `src/interface-report.ts` | Agent interface snapshot, comparison and plain-English report |
+| `src/interface-release.ts` | Turns the interface comparison into a release change, so the version and notes follow it |
+| `src/interface-action.ts`, `src/interface-cli.ts`, `src/interface-check.ts` | The pull-request check Action and `semverge interface` commands; bundled into `agent-interface/dist/index.cjs` |
 | `src/cli.ts` | CLI entry point (`semverge <command>`) |
 | `src/mcp.ts` | Local stdio MCP server; read-only tools only |
 | `src/release-operations.ts` | Local plan, readiness, explain and inspect operations shared by the CLI and MCP |
@@ -46,12 +43,11 @@ Other workspaces:
 | `tests/` | Vitest suites; `tests/conformance/` covers edge cases; golden files live in `tests/fixtures/` |
 | `fixtures/` | Fixture repositories used by `tests/fixture-repos.test.ts` |
 | `docs/` | User and design documentation; `docs/agent-first.md` covers MCP use |
-| `plugins/semverge/` | Agent plugin (skills plus an HTTP MCP config for the Cloud endpoint) |
 | `.agents/` | Tool-specific rules and a workflow skill that point back to this file |
 
 ## Rules
 
-- **Commit the Action bundle.** After changing anything `src/action.ts` imports, run `pnpm bundle` and commit `dist/index.cjs` and `dist/index.cjs.map`. Never edit `dist/` by hand.
+- **Commit the Action bundle.** After changing anything `src/action.ts` or `src/interface-action.ts` imports, run `pnpm bundle` and commit both bundles and their maps. Never edit `dist/` by hand.
 - **Conventional commits.** SemVerge releases itself from commit and PR titles (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `feat!:` for breaking changes). The title decides the version bump.
 - **Stay deterministic and fail closed.** Release decisions come from explicit metadata, labels and commits. Do not add network calls, randomness or model output to the planning, readiness, publication or verification paths.
 - **Keep MCP read-only.** Local MCP tools must keep `readOnlyHint: true`, take no paths, credentials or command results as input, and never run configured commands. Anything that prepares, publishes or recovers needs server-enforced approvals before it can be exposed.
