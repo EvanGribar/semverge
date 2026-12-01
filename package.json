@@ -1,6 +1,6 @@
 {
   "name": "semverge",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Stops updates to an AI tool from quietly breaking the assistants that use it: checks what an MCP server shows agents, picks the honest version and writes plain-English release notes.",
   "type": "module",
   "license": "MIT",

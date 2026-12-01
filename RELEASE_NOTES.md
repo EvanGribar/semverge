@@ -1,35 +1,25 @@
-# What's new in 0.14.0
+# What's new in 0.15.0
 
-add release verification workflow.
+add configurable version file updaters.
 
 ## New
 
-- add release verification workflow.
+- add configurable version file updaters.
 
-- add optional BYOK AI provider layer.
+- improve migration and init guidance.
 
-- add structured customer communication model.
+- support generic version-file repositories.
 
-- redesign customer release notes.
+- make SemVerge ready for coding agents.
 
-- add customer communication quality gates.
+- catch MCP server changes that break agents.
 
-- separate external announcement copy.
-
-- complete AI release communication workflows.
+- make releases follow what agents see, and cut everything else.
 
 ## Fixed
 
-- do not mark plugin hooks complete before effects finish.
+- block prototype pollution in version selectors.
 
-- treat completed plugin effects as terminal across retries.
+- avoid computed prototype assignments.
 
-- initialize release executions before plugin hooks.
-
-- fail closed on plugin effect detection errors.
-
-- validate workspace dependency range rewrites.
-
-- remove CodeQL backtracking scans.
-
-- remove remaining CodeQL regex scans.
+- harden release execution and reconcile workspace updates.
