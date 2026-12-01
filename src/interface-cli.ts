@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { parseInterfaceDocument, readAgentInterfaceConfig, readInterfaceFile, writeInterfaceFile, type AgentInterfaceSnapshot } from "./agent-interface.js";
 import { captureInterface, packageVersion, type CaptureOptions } from "./interface-check.js";
 import { diffInterfaces } from "./interface-diff.js";
@@ -76,14 +76,16 @@ export async function runInterfaceCommand(argv: string[], cwd: string, io: Inter
   const json = flag(args, "--json");
   const markdown = flag(args, "--markdown");
   const config = await readAgentInterfaceConfig(cwd, configPath);
-  const currentVersion = current ?? await packageVersion(cwd);
+  // A remote server belongs to someone else, so this repository's own version says nothing about it.
+  const remote = capture.url ? true : capture.command || capture.from ? false : Boolean(config.server && "url" in config.server);
+  const currentVersion = current ?? (remote ? undefined : await packageVersion(cwd));
 
   if (subcommand === "snapshot") {
     if (args.length > 0) throw new Error(`Unexpected argument: ${args[0]}`);
     const file = fileOption ?? config.file;
-    const previous = await readInterfaceFile(join(cwd, file), config.ignore);
+    const previous = await readInterfaceFile(resolve(cwd, file), config.ignore);
     const live = await captureInterface(cwd, config, capture);
-    await writeInterfaceFile(join(cwd, file), live);
+    await writeInterfaceFile(resolve(cwd, file), live);
     const diff = previous ? diffInterfaces(previous, live) : undefined;
     if (json) {
       io.stdout(JSON.stringify({ status: "saved", file, tools: live.tools.length, prompts: live.prompts.length, resources: live.resources.length, resourceTemplates: live.resourceTemplates.length, ...(diff ? { sincePrevious: interfaceReportJson(diff, { currentVersion }) } : {}) }, null, 2));
@@ -101,13 +103,13 @@ export async function runInterfaceCommand(argv: string[], cwd: string, io: Inter
   if (subcommand === "check") {
     if (args.length > 0) throw new Error(`Unexpected argument: ${args[0]}`);
     const file = against ?? fileOption ?? config.file;
-    const saved = await readInterfaceFile(join(cwd, file), config.ignore);
+    const saved = await readInterfaceFile(resolve(cwd, file), config.ignore);
     if (!saved) {
       throw new Error(`There is no saved ${file} to compare with. Run \`semverge interface snapshot\` first and commit the file.`);
     }
     const live = await captureInterface(cwd, config, capture);
     const diff = diffInterfaces(saved, live);
-    const perspective = capture.url || (config.server && "url" in config.server) ? "consumer" : "maintainer";
+    const perspective = remote ? "consumer" : "maintainer";
     const options = { currentVersion, perspective } as const;
     io.stdout(json ? JSON.stringify(interfaceReportJson(diff, options), null, 2) : markdown ? interfaceReportMarkdown(diff, options) : interfaceReportText(diff, options));
     return diff.counts.breaking > 0 ? 1 : 0;
@@ -116,8 +118,8 @@ export async function runInterfaceCommand(argv: string[], cwd: string, io: Inter
   if (subcommand === "diff") {
     const [beforePath, afterPath, extra] = args;
     if (!beforePath || !afterPath || extra) throw new Error("diff needs exactly two files: semverge interface diff <old.json> <new.json>");
-    const before = parseInterfaceDocument(await readFile(join(cwd, beforePath), "utf8"), beforePath, config.ignore);
-    const after = parseInterfaceDocument(await readFile(join(cwd, afterPath), "utf8"), afterPath, config.ignore);
+    const before = parseInterfaceDocument(await readFile(resolve(cwd, beforePath), "utf8"), beforePath, config.ignore);
+    const after = parseInterfaceDocument(await readFile(resolve(cwd, afterPath), "utf8"), afterPath, config.ignore);
     const diff = diffInterfaces(before, after);
     io.stdout(json ? JSON.stringify(interfaceReportJson(diff, { currentVersion }), null, 2) : markdown ? interfaceReportMarkdown(diff, { currentVersion }) : interfaceReportText(diff, { currentVersion }));
     return diff.counts.breaking > 0 ? 1 : 0;

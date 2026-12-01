@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { parseInterfaceDocument, readAgentInterfaceConfig, readInterfaceFile, serializeInterface, writeInterfaceFile } from "./agent-interface.js";
 import { captureInterface, evaluateInterfaceGate, GATE_FAIL_ON, packageVersion, type GateFailOn } from "./interface-check.js";
@@ -48,19 +48,24 @@ function fileForCopy(content: string, file: string): string[] {
   return ["", `<details><summary>Show ${file} to copy into your repository</summary>`, "", `${fence}json`, content.trimEnd(), fence, "", "</details>"];
 }
 
+/**
+ * Reads the saved file as it was on the base branch. Returns undefined only when the base
+ * commit is readable and simply has no saved file; any other failure stops the check, so a
+ * breaking change can't pass just because the base couldn't be read.
+ */
 async function fileAtCommit(cwd: string, sha: string, file: string): Promise<string | undefined> {
-  if (!/^[0-9a-f]{7,64}$/i.test(sha)) return undefined;
-  const show = async () => (await exec("git", ["show", `${sha}:${file.replace(/^\.\//, "")}`], { cwd, maxBuffer: 50 * 1024 * 1024 })).stdout;
-  try {
-    return await show();
-  } catch {
-    try {
-      await exec("git", ["fetch", "--no-tags", "--depth=1", "origin", sha], { cwd });
-      return await show();
-    } catch {
-      return undefined;
+  if (!/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error("The pull request's base commit is missing from the event, so there is nothing to compare with.");
+  const path = file.replace(/\\/g, "/").replace(/^\.\//, "");
+  const hasCommit = async () => exec("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd }).then(() => true, () => false);
+  if (!(await hasCommit())) {
+    await exec("git", ["fetch", "--no-tags", "--depth=1", "origin", sha], { cwd }).catch(() => undefined);
+    if (!(await hasCommit())) {
+      throw new Error(`Couldn't read the base branch (${sha.slice(0, 7)}) to compare with. Check out the repository with actions/checkout and fetch-depth: 0.`);
     }
   }
+  const exists = await exec("git", ["cat-file", "-e", `${sha}:${path}`], { cwd }).then(() => true, () => false);
+  if (!exists) return undefined;
+  return (await exec("git", ["show", `${sha}:${path}`], { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout;
 }
 
 interface PullRequestPayload {
@@ -82,13 +87,15 @@ export async function runInterfaceAction(): Promise<void> {
   const url = input("url") || undefined;
   const from = input("from") || undefined;
   const live = await captureInterface(cwd, { ...config, file }, { command, url, from });
-  const saved = await readInterfaceFile(join(cwd, file), config.ignore);
-  const currentVersion = await packageVersion(cwd);
+  const saved = await readInterfaceFile(resolve(cwd, file), config.ignore);
+  // A remote server belongs to someone else, so this repository's own version says nothing about it.
+  const remote = url ? true : command || from ? false : Boolean(config.server && "url" in config.server);
+  const currentVersion = remote ? undefined : await packageVersion(cwd);
 
   const pullRequest = eventName === "pull_request" ? payload.pull_request : undefined;
 
   if (pullRequest) {
-    const baseContent = pullRequest.base?.sha ? await fileAtCommit(cwd, pullRequest.base.sha, file) : undefined;
+    const baseContent = await fileAtCommit(cwd, pullRequest.base?.sha ?? "", file);
     const base = baseContent ? parseInterfaceDocument(baseContent, `${file} on the base branch`, config.ignore) : undefined;
     const result = evaluateInterfaceGate({
       base, saved, live, file, failOn: failOnInput, currentVersion,
@@ -110,7 +117,7 @@ export async function runInterfaceAction(): Promise<void> {
 
   if (!saved) {
     // First run: take the picture that later runs compare with.
-    await writeInterfaceFile(join(cwd, file), live);
+    await writeInterfaceFile(resolve(cwd, file), live);
     const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     const counts = `${count(live.tools.length, "tool")}, ${count(live.prompts.length, "prompt")}, ${count(live.resources.length + live.resourceTemplates.length, "resource")}`;
     summary([
@@ -130,7 +137,7 @@ export async function runInterfaceAction(): Promise<void> {
     return;
   }
   const diff = diffInterfaces(saved, live);
-  const consumer = Boolean(url || (config.server && "url" in config.server));
+  const consumer = remote;
   const options = { currentVersion, perspective: consumer ? "consumer" as const : "maintainer" as const };
   summary(interfaceReportMarkdown(diff, { ...options, title: consumer ? "Has a server you depend on changed?" : "Agent interface check" }));
   setOutput("status", diff.counts.breaking > 0 && failOnInput !== "never" ? "fail" : "pass");

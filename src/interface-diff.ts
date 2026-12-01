@@ -139,6 +139,26 @@ interface Context {
   changes: InterfaceChange[];
   kind: InterfaceSubjectKind;
   subject: string;
+  /** The whole schemas being compared, so local references like #/$defs/Item can be followed. */
+  roots?: { before: JsonObject; after: JsonObject };
+}
+
+/** Follows a local JSON Schema reference such as {"$ref": "#/$defs/Item"} (used by Pydantic and FastMCP). */
+function deref(schema: JsonObject | undefined, root: JsonObject | undefined): JsonObject | undefined {
+  let current = schema;
+  for (let hops = 0; current && root && typeof current.$ref === "string" && hops < 8; hops++) {
+    const ref = current.$ref as string;
+    if (!ref.startsWith("#/")) return current;
+    let target: unknown = root;
+    for (const part of ref.slice(2).split("/")) {
+      const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
+      target = isRecord(target) ? target[key] : undefined;
+    }
+    if (!isRecord(target)) return current;
+    const { $ref: _ref, ...siblings } = current;
+    current = { ...target, ...siblings };
+  }
+  return current;
 }
 
 function push(context: Context, change: Omit<InterfaceChange, "kind" | "subject">): void {
@@ -154,7 +174,9 @@ function join(base: string, key: string): string {
 }
 
 /** Compares two JSON schemas from the caller's point of view (input) or the reader's point of view (output). */
-function compareSchema(context: Context, before: JsonObject | undefined, after: JsonObject | undefined, direction: Direction, base: string, depth: number): void {
+function compareSchema(context: Context, rawBefore: JsonObject | undefined, rawAfter: JsonObject | undefined, direction: Direction, base: string, depth: number): void {
+  const before = deref(rawBefore, context.roots?.before);
+  const after = deref(rawAfter, context.roots?.after);
   if (depth > 8 || !before || !after) return;
   const label = base ? fieldLabel(direction, base) : direction === "input" ? "The input" : "The result";
 
@@ -265,14 +287,16 @@ function annotation(tool: InterfaceTool, key: string): unknown {
 }
 
 function compareTool(changes: InterfaceChange[], before: InterfaceTool, after: InterfaceTool): void {
-  const context: Context = { changes, kind: "tool", subject: before.name };
-  compareSchema(context, before.inputSchema ?? { type: "object" }, after.inputSchema ?? { type: "object" }, "input", "", 0);
+  const inputBefore = before.inputSchema ?? { type: "object" };
+  const inputAfter = after.inputSchema ?? { type: "object" };
+  const context: Context = { changes, kind: "tool", subject: before.name, roots: { before: inputBefore, after: inputAfter } };
+  compareSchema(context, inputBefore, inputAfter, "input", "", 0);
   if (before.outputSchema && !after.outputSchema) {
     push(context, { severity: "breaking", code: "output-schema-removed", what: "The tool no longer promises a structured result.", impact: "Agents and code that read its structured result may get nothing." });
   } else if (!before.outputSchema && after.outputSchema) {
     push(context, { severity: "feature", code: "output-schema-added", what: "The tool now returns a structured result.", impact: "Existing readers keep working." });
-  } else {
-    compareSchema(context, before.outputSchema, after.outputSchema, "output", "", 0);
+  } else if (before.outputSchema && after.outputSchema) {
+    compareSchema({ ...context, roots: { before: before.outputSchema, after: after.outputSchema } }, before.outputSchema, after.outputSchema, "output", "", 0);
   }
   if (!sameWords(before.description, after.description)) {
     push(context, { severity: "note", code: "tool-description-changed", what: "The tool has a new description.", impact: "Models choose tools by reading descriptions, so this can change when and how agents use it." });

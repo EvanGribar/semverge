@@ -10093,6 +10093,22 @@ function likelyRename(name, candidates, related) {
   }
   return best && best.score >= 0.34 ? best.name : void 0;
 }
+function deref(schema, root) {
+  let current = schema;
+  for (let hops = 0; current && root && typeof current.$ref === "string" && hops < 8; hops++) {
+    const ref = current.$ref;
+    if (!ref.startsWith("#/")) return current;
+    let target = root;
+    for (const part of ref.slice(2).split("/")) {
+      const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
+      target = isRecord2(target) ? target[key] : void 0;
+    }
+    if (!isRecord2(target)) return current;
+    const { $ref: _ref, ...siblings } = current;
+    current = { ...target, ...siblings };
+  }
+  return current;
+}
 function push(context, change) {
   context.changes.push({ kind: context.kind, subject: context.subject, ...change });
 }
@@ -10102,7 +10118,9 @@ function fieldLabel(direction, path) {
 function join2(base, key) {
   return base ? `${base}.${key}` : key;
 }
-function compareSchema(context, before, after, direction, base, depth) {
+function compareSchema(context, rawBefore, rawAfter, direction, base, depth) {
+  const before = deref(rawBefore, context.roots?.before);
+  const after = deref(rawAfter, context.roots?.after);
   if (depth > 8 || !before || !after) return;
   const label = base ? fieldLabel(direction, base) : direction === "input" ? "The input" : "The result";
   const beforeTypes = typeSet(before);
@@ -10193,14 +10211,16 @@ function annotation(tool, key) {
   return tool.annotations?.[key];
 }
 function compareTool(changes, before, after) {
-  const context = { changes, kind: "tool", subject: before.name };
-  compareSchema(context, before.inputSchema ?? { type: "object" }, after.inputSchema ?? { type: "object" }, "input", "", 0);
+  const inputBefore = before.inputSchema ?? { type: "object" };
+  const inputAfter = after.inputSchema ?? { type: "object" };
+  const context = { changes, kind: "tool", subject: before.name, roots: { before: inputBefore, after: inputAfter } };
+  compareSchema(context, inputBefore, inputAfter, "input", "", 0);
   if (before.outputSchema && !after.outputSchema) {
     push(context, { severity: "breaking", code: "output-schema-removed", what: "The tool no longer promises a structured result.", impact: "Agents and code that read its structured result may get nothing." });
   } else if (!before.outputSchema && after.outputSchema) {
     push(context, { severity: "feature", code: "output-schema-added", what: "The tool now returns a structured result.", impact: "Existing readers keep working." });
-  } else {
-    compareSchema(context, before.outputSchema, after.outputSchema, "output", "", 0);
+  } else if (before.outputSchema && after.outputSchema) {
+    compareSchema({ ...context, roots: { before: before.outputSchema, after: after.outputSchema } }, before.outputSchema, after.outputSchema, "output", "", 0);
   }
   if (!sameWords(before.description, after.description)) {
     push(context, { severity: "note", code: "tool-description-changed", what: "The tool has a new description.", impact: "Models choose tools by reading descriptions, so this can change when and how agents use it." });
@@ -10542,10 +10562,17 @@ function startStdio(target, cwd) {
     },
     async close() {
       ended ??= new Error("closed");
+      if (child.pid === void 0 || child.exitCode !== null || child.signalCode !== null) return;
+      const exited = new Promise((resolveExit) => child.once("exit", () => resolveExit()));
       child.stdin.end();
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill();
-      }
+      child.kill();
+      const forced = setTimeout(() => child.kill("SIGKILL"), 2e3);
+      let giveUp;
+      await Promise.race([exited, new Promise((resolveWait) => {
+        giveUp = setTimeout(resolveWait, 5e3);
+      })]);
+      clearTimeout(forced);
+      clearTimeout(giveUp);
     }
   };
 }
@@ -10710,7 +10737,7 @@ function targetFor(config, options) {
 }
 async function captureInterface(cwd, config, options = {}) {
   if (options.from) {
-    const content = await (0, import_promises2.readFile)((0, import_node_path3.join)(cwd, options.from), "utf8");
+    const content = await (0, import_promises2.readFile)((0, import_node_path3.resolve)(cwd, options.from), "utf8");
     return parseInterfaceDocument(content, options.from, config.ignore);
   }
   const target = targetFor(config, options);
@@ -10742,9 +10769,9 @@ function evaluateInterfaceGate(input2) {
   if (input2.pullRequest) {
     declaredBump = bumpForChange(parseChange({ source: "pull_request", title: input2.pullRequest.title, labels: input2.pullRequest.labels, body: input2.pullRequest.body }));
     if (failOn === "breaking" && diff.requiredBump === "major" && declaredBump !== "major") {
-      problems.push("This pull request breaks agents, but its title and labels don't say so. Add `!` to the title (for example `feat!: rename search tool`) or the `ship:breaking` label, so the release becomes a major version. Or keep the old names working for one more release.");
+      problems.push("This pull request breaks agents, but nothing in its title, labels or description says so. Add `!` to the title (for example `feat!: rename search tool`) or the `ship:breaking` label, so the release becomes a major version. Or keep the old names working for one more release.");
     } else if (failOn === "changes" && (diff.requiredBump === "major" || diff.requiredBump === "minor") && RANK[declaredBump] < RANK[diff.requiredBump]) {
-      problems.push(diff.requiredBump === "major" ? "This pull request breaks agents, but its title and labels don't say so. Add `!` to the title or the `ship:breaking` label." : "This pull request adds things agents can use, but its title doesn't say so. Start the title with `feat:` so the release becomes a minor version.");
+      problems.push(diff.requiredBump === "major" ? "This pull request breaks agents, but nothing in its title, labels or description says so. Add `!` to the title or the `ship:breaking` label." : "This pull request adds things agents can use, but its title doesn't say so. Start the title with `feat:` so the release becomes a minor version.");
     }
   }
   const status = failOn !== "never" && problems.length > 0 ? "fail" : "pass";
@@ -10792,18 +10819,18 @@ function fileForCopy(content, file) {
   return ["", `<details><summary>Show ${file} to copy into your repository</summary>`, "", `${fence}json`, content.trimEnd(), fence, "", "</details>"];
 }
 async function fileAtCommit(cwd, sha, file) {
-  if (!/^[0-9a-f]{7,64}$/i.test(sha)) return void 0;
-  const show2 = async () => (await exec("git", ["show", `${sha}:${file.replace(/^\.\//, "")}`], { cwd, maxBuffer: 50 * 1024 * 1024 })).stdout;
-  try {
-    return await show2();
-  } catch {
-    try {
-      await exec("git", ["fetch", "--no-tags", "--depth=1", "origin", sha], { cwd });
-      return await show2();
-    } catch {
-      return void 0;
+  if (!/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error("The pull request's base commit is missing from the event, so there is nothing to compare with.");
+  const path = file.replace(/\\/g, "/").replace(/^\.\//, "");
+  const hasCommit = async () => exec("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd }).then(() => true, () => false);
+  if (!await hasCommit()) {
+    await exec("git", ["fetch", "--no-tags", "--depth=1", "origin", sha], { cwd }).catch(() => void 0);
+    if (!await hasCommit()) {
+      throw new Error(`Couldn't read the base branch (${sha.slice(0, 7)}) to compare with. Check out the repository with actions/checkout and fetch-depth: 0.`);
     }
   }
+  const exists = await exec("git", ["cat-file", "-e", `${sha}:${path}`], { cwd }).then(() => true, () => false);
+  if (!exists) return void 0;
+  return (await exec("git", ["show", `${sha}:${path}`], { cwd, maxBuffer: 64 * 1024 * 1024 })).stdout;
 }
 async function runInterfaceAction() {
   const cwd = process.env.GITHUB_WORKSPACE ?? process.cwd();
@@ -10820,11 +10847,12 @@ async function runInterfaceAction() {
   const url = input("url") || void 0;
   const from = input("from") || void 0;
   const live = await captureInterface(cwd, { ...config, file }, { command, url, from });
-  const saved = await readInterfaceFile((0, import_node_path4.join)(cwd, file), config.ignore);
-  const currentVersion = await packageVersion(cwd);
+  const saved = await readInterfaceFile((0, import_node_path4.resolve)(cwd, file), config.ignore);
+  const remote = url ? true : command || from ? false : Boolean(config.server && "url" in config.server);
+  const currentVersion = remote ? void 0 : await packageVersion(cwd);
   const pullRequest = eventName === "pull_request" ? payload.pull_request : void 0;
   if (pullRequest) {
-    const baseContent = pullRequest.base?.sha ? await fileAtCommit(cwd, pullRequest.base.sha, file) : void 0;
+    const baseContent = await fileAtCommit(cwd, pullRequest.base?.sha ?? "", file);
     const base = baseContent ? parseInterfaceDocument(baseContent, `${file} on the base branch`, config.ignore) : void 0;
     const result = evaluateInterfaceGate({
       base,
@@ -10849,7 +10877,7 @@ async function runInterfaceAction() {
     return;
   }
   if (!saved) {
-    await writeInterfaceFile((0, import_node_path4.join)(cwd, file), live);
+    await writeInterfaceFile((0, import_node_path4.resolve)(cwd, file), live);
     const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
     const counts = `${count(live.tools.length, "tool")}, ${count(live.prompts.length, "prompt")}, ${count(live.resources.length + live.resourceTemplates.length, "resource")}`;
     summary([
@@ -10869,7 +10897,7 @@ async function runInterfaceAction() {
     return;
   }
   const diff = diffInterfaces(saved, live);
-  const consumer = Boolean(url || config.server && "url" in config.server);
+  const consumer = remote;
   const options = { currentVersion, perspective: consumer ? "consumer" : "maintainer" };
   summary(interfaceReportMarkdown(diff, { ...options, title: consumer ? "Has a server you depend on changed?" : "Agent interface check" }));
   setOutput("status", diff.counts.breaking > 0 && failOnInput !== "never" ? "fail" : "pass");

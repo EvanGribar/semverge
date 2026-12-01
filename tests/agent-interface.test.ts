@@ -311,6 +311,22 @@ describe("reading a real server", () => {
         delete process.env.SEMVERGE_TEST_TOKEN;
       }
     });
+
+    it("doesn't use this repository's own version for someone else's server", async () => {
+      const directory = mkdtempSync(join(tmpdir(), "semverge-interface-watch-"));
+      try {
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ name: "my-agent", version: "1.7.0" }));
+        const older = snapshot([{ name: "search_docs", inputSchema: object({ query: { type: "string" }, limit: { type: "number" } }, ["query"]) }]);
+        writeFileSync(join(directory, "watched.json"), serializeInterface(older));
+        const output = captureIo();
+        expect(await runCli(["interface", "check", "--url", url, "--file", "watched.json"], directory, output.io)).toBe(1);
+        const report = output.out.join("\n");
+        expect(report).toContain("Input \"limit\" was removed.");
+        expect(report).not.toContain("1.7.0");
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    });
   });
 });
 
@@ -396,5 +412,24 @@ describe("comparing with the committed file (used by the MCP tool)", () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe("schemas that use references", () => {
+  it("follows $defs references, as Pydantic and FastMCP servers write them", () => {
+    const withRef = (itemProperties: Record<string, unknown>, required: string[]) => snapshot([{
+      name: "create_order",
+      inputSchema: {
+        type: "object",
+        $defs: { Item: { type: "object", properties: itemProperties, required } },
+        properties: { items: { type: "array", items: { $ref: "#/$defs/Item" } } },
+        required: ["items"]
+      }
+    }]);
+    const before = withRef({ sku: { type: "string" }, quantity: { type: "integer" } }, ["sku"]);
+    const after = withRef({ sku: { type: "string" }, quantity: { type: "integer" }, warehouse: { type: "string" } }, ["sku", "warehouse"]);
+    const diff = diffInterfaces(before, after);
+    expect(diff.requiredBump).toBe("major");
+    expect(diff.changes.map((change) => [change.code, change.path])).toContainEqual(["input-required-added", "items[].warehouse"]);
   });
 });

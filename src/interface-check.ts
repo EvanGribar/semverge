@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseInterfaceDocument, readInterfaceFile, sameInterface, splitCommand, type AgentInterfaceConfig, type AgentInterfaceSnapshot, type ServerTarget } from "./agent-interface.js";
 import { bumpForChange, parseChange } from "./changes.js";
 import { diffInterfaces, type InterfaceDiff } from "./interface-diff.js";
@@ -29,7 +29,7 @@ export function targetFor(config: AgentInterfaceConfig, options: CaptureOptions)
 /** Reads what agents currently see: from a JSON file, or by starting or calling the server. */
 export async function captureInterface(cwd: string, config: AgentInterfaceConfig, options: CaptureOptions = {}): Promise<AgentInterfaceSnapshot> {
   if (options.from) {
-    const content = await readFile(join(cwd, options.from), "utf8");
+    const content = await readFile(resolve(cwd, options.from), "utf8");
     return parseInterfaceDocument(content, options.from, config.ignore);
   }
   const target = targetFor(config, options);
@@ -94,10 +94,10 @@ export function evaluateInterfaceGate(input: GateInput): GateResult {
   if (input.pullRequest) {
     declaredBump = bumpForChange(parseChange({ source: "pull_request", title: input.pullRequest.title, labels: input.pullRequest.labels, body: input.pullRequest.body }));
     if (failOn === "breaking" && diff.requiredBump === "major" && declaredBump !== "major") {
-      problems.push("This pull request breaks agents, but its title and labels don't say so. Add `!` to the title (for example `feat!: rename search tool`) or the `ship:breaking` label, so the release becomes a major version. Or keep the old names working for one more release.");
+      problems.push("This pull request breaks agents, but nothing in its title, labels or description says so. Add `!` to the title (for example `feat!: rename search tool`) or the `ship:breaking` label, so the release becomes a major version. Or keep the old names working for one more release.");
     } else if (failOn === "changes" && (diff.requiredBump === "major" || diff.requiredBump === "minor") && RANK[declaredBump] < RANK[diff.requiredBump]) {
       problems.push(diff.requiredBump === "major"
-        ? "This pull request breaks agents, but its title and labels don't say so. Add `!` to the title or the `ship:breaking` label."
+        ? "This pull request breaks agents, but nothing in its title, labels or description says so. Add `!` to the title or the `ship:breaking` label."
         : "This pull request adds things agents can use, but its title doesn't say so. Start the title with `feat:` so the release becomes a minor version.");
     }
   }
@@ -120,7 +120,7 @@ export function evaluateInterfaceGate(input: GateInput): GateResult {
  * Starts no server and runs no configured command: only `git show` reads the committed file.
  */
 export async function compareSavedWithCommitted(cwd: string, config: AgentInterfaceConfig): Promise<{ saved?: AgentInterfaceSnapshot; committed?: AgentInterfaceSnapshot; diff?: InterfaceDiff }> {
-  const saved = await readInterfaceFile(join(cwd, config.file), config.ignore);
+  const saved = await readInterfaceFile(resolve(cwd, config.file), config.ignore);
   if (!saved) return {};
   const committedContent = await committedFile(cwd, config.file);
   if (committedContent === undefined) return { saved };

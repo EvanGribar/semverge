@@ -134,6 +134,8 @@ agentInterface:
 
 When a tool or input disappears and a similar one appears, the report says it looks like a rename.
 
+SemVerge doesn't yet compare limits inside a value, such as a minimum number, a maximum length or a text pattern, so tightening one of those won't show up.
+
 ## Ignoring parts of the interface
 
 To compare only some parts, list the ones to skip:

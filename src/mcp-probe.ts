@@ -140,10 +140,17 @@ function startStdio(target: StdioServerTarget, cwd: string): Session {
     },
     async close() {
       ended ??= new Error("closed");
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+      // Wait for the process to exit, so its files and working directory are released
+      // (Windows refuses to delete a folder a running process still uses).
+      const exited = new Promise<void>((resolveExit) => child.once("exit", () => resolveExit()));
       child.stdin.end();
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill();
-      }
+      child.kill();
+      const forced = setTimeout(() => child.kill("SIGKILL"), 2000);
+      let giveUp: NodeJS.Timeout | undefined;
+      await Promise.race([exited, new Promise<void>((resolveWait) => { giveUp = setTimeout(resolveWait, 5000); })]);
+      clearTimeout(forced);
+      clearTimeout(giveUp);
     }
   };
 }
