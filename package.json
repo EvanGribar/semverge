@@ -25,7 +25,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepack": "pnpm build",
     "bundle": "esbuild src/action.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.cjs --sourcemap --sources-content=false",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
