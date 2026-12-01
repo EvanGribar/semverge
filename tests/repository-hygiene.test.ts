@@ -81,4 +81,19 @@ describe("repository trust surfaces", () => {
     expect(content).toContain("github.token");
     expect(content).not.toContain("secrets.");
   });
+
+  it("runs the Action on Node 24 and releases without any npm secret", () => {
+    const action = yamlFile("action.yml");
+    expect((action.runs as Record<string, unknown>).using).toBe("node24");
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(manifest.scripts.bundle).toContain("--target=node24");
+
+    const release = yamlFile(".github/workflows/release.yml");
+    expect((release.permissions as Record<string, unknown>)["id-token"]).toBeUndefined();
+    const steps = ((release.jobs as Record<string, unknown>).semverge as Record<string, unknown>).steps as Array<Record<string, unknown>>;
+    const setupNode = steps.find((step) => typeof step.uses === "string" && step.uses.startsWith("actions/setup-node@"));
+    expect((setupNode?.with as Record<string, unknown>)["node-version"]).toBe(24);
+    expect(readFileSync(join(root, ".github/workflows/release.yml"), "utf8")).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN|registry-url/);
+    expect(yamlFile(".semverge.yml").publishing).toBeUndefined();
+  });
 });

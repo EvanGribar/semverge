@@ -47,5 +47,5 @@ outputs:
   health:
     description: Deprecated alias for the post-release-verification output.
 runs:
-  using: node20
+  using: node24
   main: dist/index.cjs
