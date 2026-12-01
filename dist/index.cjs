@@ -13650,7 +13650,7 @@ function evaluatePullRequestReleaseCheck(input2) {
   return result;
 }
 function escapeTableCell(value) {
-  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 var SOURCE_LABELS = {
   title: "conventional title",

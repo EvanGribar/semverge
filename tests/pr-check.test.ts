@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { run } from "../src/action.js";
 import { declaredChangeTypeSource, parseChange } from "../src/changes.js";
-import { evaluatePullRequestReleaseCheck, MISSING_CHANGE_TYPE_MESSAGE, pullRequestReleaseCheckAnnotation, pullRequestReleaseCheckMarkdown } from "../src/pr-check.js";
+import { escapeTableCell, evaluatePullRequestReleaseCheck, MISSING_CHANGE_TYPE_MESSAGE, pullRequestReleaseCheckAnnotation, pullRequestReleaseCheckMarkdown } from "../src/pr-check.js";
 
 describe("declared change type", () => {
   it("reads the type from a conventional title, a ship label or a semverge block", () => {
@@ -81,6 +81,10 @@ describe("pull request release check", () => {
     expect(check).toMatchObject({ status: "pass", skipped: true, bump: "none", releaseBump: "none" });
     expect(check.nextVersion).toBeUndefined();
     expect(pullRequestReleaseCheckMarkdown(check)).toContain("no release yet; 1.2.3 stays current");
+  });
+
+  it("escapes backslashes before pipes in table cells", () => {
+    expect(escapeTableCell("a\\|b\nc")).toBe("a\\\\\\|b c");
   });
 
   it("says when pending changes on the base branch were not counted", () => {

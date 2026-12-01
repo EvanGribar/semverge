@@ -87,8 +87,8 @@ export function evaluatePullRequestReleaseCheck(input: PullRequestReleaseCheckIn
   return result;
 }
 
-function escapeTableCell(value: string): string {
-  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+export function escapeTableCell(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 
 const SOURCE_LABELS: Record<ChangeTypeSource, string> = {
