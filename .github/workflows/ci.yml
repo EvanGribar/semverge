@@ -100,6 +100,9 @@ jobs:
       - name: Check generated action bundle
         if: matrix.os == 'ubuntu-latest' && matrix.node == 20
         run: git diff --exit-code -- dist/index.cjs dist/index.cjs.map
+      - name: Check generated agent interface bundle
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 20
+        run: git diff --exit-code -- agent-interface/dist/index.cjs agent-interface/dist/index.cjs.map
 
   required-ci:
     name: required-ci

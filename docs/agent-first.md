@@ -18,6 +18,7 @@ Quote paths containing spaces. Configure a separate server name for each additio
 | `explain_release` | `semverge explain --json '<title>'` | The plan summary plus a plain-text explanation of the version decision, readiness, merge path, and recovery |
 | `check_readiness` | `semverge readiness '<title>'` | Local blockers, observed files, and evidence the checkout cannot establish |
 | `inspect_release` | `semverge inspect '<transaction-id>'` | A local transaction summary from `.semverge/release-state/` or an unavailable result |
+| `check_agent_interface` | `semverge interface diff` | What changed in the saved `agent-interface.json` since the last commit, in plain words, and the version bump it needs. See [agent interface checks](agent-interface.md) |
 
 Try asking: “Using SemVerge, plan a release for `feat: add delivery dashboard`. Check readiness and tell me which blockers you can confirm and which evidence still needs verification.”
 

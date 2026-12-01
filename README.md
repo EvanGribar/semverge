@@ -8,6 +8,36 @@ The initial use case is Node.js projects using GitHub and npm or pnpm. Other pac
 
 Coding agents can use the same deterministic engine as the CLI through the [local MCP server](docs/agent-first.md). It can analyze a checkout, preview a version, report local blockers, and inspect recorded release transactions.
 
+## Catch changes that break AI agents
+
+AI agents use tools through MCP servers. When a server renames a tool, drops an option or changes what a tool returns, agents that relied on the old version stop working, often without an error. Saved prompts, skills, scripts and cached tool lists keep calling the old names, and nobody notices until something quietly goes wrong.
+
+SemVerge reads what an MCP server shows agents (its tools, prompts and resources), saves it to a file in your repository, and tells you in plain English what changed:
+
+```text
+2 changes will break agents that use the current version.
+
+Will break existing agents (2)
+  - Tool "take_memory_snapshot": The tool was removed. Agents, saved prompts and
+    scripts that call it will get "tool not found". It looks like it was renamed
+    to "take_heapsnapshot".
+  - Tool "upload_file": Input "filePath" was removed. Every call written for the
+    old version sends it, so those calls will be rejected or the value will be
+    ignored. It looks like it was renamed to "filePaths".
+
+New for agents (1)
+  - Tool "navigate": New optional input "timeout". Existing calls keep working.
+
+Version needed: major (1.7.0 to 2.0.0)
+```
+
+It works from both sides:
+
+- **If you build an MCP server:** a pull request check fails when a change would break agents and the pull request does not say so. Mark the change as breaking (`feat!:` or the `ship:breaking` label) and the next release gets a major version, so people who depend on you are warned.
+- **If you depend on someone else's server:** save what it looks like today, then run a daily check that tells you when it changes, before your agents find out the hard way.
+
+SemVerge only asks the server for its lists. It never calls a tool. See [Agent interface checks](docs/agent-interface.md) for setup.
+
 ## Local and hosted product
 
 SemVerge connects release readiness with what a release means to the people using the product. The experimental Cloud app presents published versions, technical changes, customer impact, and changelog history. Assistants can read Cloud's repository evidence through its MCP endpoint and the SemVerge plugin.
@@ -109,6 +139,7 @@ AI-generated release communication is optional and disabled by default. The rele
 
 - [Public installation, permissions and security boundaries](docs/public-consumer.md)
 - [Configuration, CLI, plugins and development reference](docs/REFERENCE.md)
+- [Agent interface checks for MCP servers](docs/agent-interface.md)
 - [Release verification](docs/verification.md) and [recovery behavior](docs/monitoring.md)
 - [Supported registries and provider restrictions](docs/registries.md)
 - [Historical provider proof log](docs/live-provider-proof.md)

@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { validateAgentInterfaceSection } from "./agent-interface.js";
 import { parseOciImageRepository } from "./registries.js";
 import { DEFAULT_AI_TIMEOUT_MS } from "./types.js";
 import type { AiConfig, AiTone, AiVerbosity, ArtifactConfig, BumpLevel, CommunicationConfig, CustomerQualityConfig, HealthMonitoringConfig, HealthWorkflow, NpmPublishConfig, OciPublishConfig, OutputConfig, ReadinessCommand, ReadinessTask, RegistryPublishConfig, ReleaseChannelPolicy, ReleasePromotion, SemVergeConfig, VersionFileConfig } from "./types.js";
@@ -277,6 +278,7 @@ export function validateConfigContent(content: string, fileName = ".semverge.yml
       issues.push({ path: "readiness.tasks", severity: "error", message: "must be an array of objects with a name string" });
     }
   }
+  validateAgentInterfaceSection(raw, issues);
   const outputs = section(raw, "outputs", issues);
   if (outputs) {
     for (const key of ["changelog", "customerNotes", "migrationGuide", "internalSummary", "manifest", "announcement"]) {
