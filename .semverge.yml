@@ -11,3 +11,10 @@ readiness:
     - name: repository verification
       run: pnpm verify
 
+# SemVerge publishes itself to npm from the merged release PR. The publish step
+# is recorded in the release transaction, so a crashed run resumes without
+# publishing the same version twice.
+publishing:
+  npm:
+    enabled: true
+    provenance: true

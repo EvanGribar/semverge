@@ -66,6 +66,29 @@ describe("repository trust surfaces", () => {
     expect(job.if).toBe("github.event_name != 'pull_request' || github.event.pull_request.merged == true");
   });
 
+  it("releases SemVerge to npm with SemVerge, with provenance, on a supported runtime", () => {
+    const action = yamlFile("action.yml");
+    expect((action.runs as Record<string, unknown>).using).toBe("node24");
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string>; files: string[]; bin: Record<string, string> };
+    expect(manifest.scripts.bundle).toContain("--target=node24");
+    expect(manifest.scripts.prepack).toBe("pnpm build");
+    expect(manifest.files).toContain("lib");
+    expect(manifest.bin.semverge).toBe("lib/cli.js");
+
+    const config = yamlFile(".semverge.yml");
+    const npm = ((config.publishing as Record<string, unknown>).npm as Record<string, unknown>);
+    expect(npm).toEqual({ enabled: true, provenance: true });
+
+    const release = yamlFile(".github/workflows/release.yml");
+    expect((release.permissions as Record<string, unknown>)["id-token"]).toBe("write");
+    const steps = ((release.jobs as Record<string, unknown>).semverge as Record<string, unknown>).steps as Array<Record<string, unknown>>;
+    const setupNode = steps.find((step) => typeof step.uses === "string" && step.uses.startsWith("actions/setup-node@"));
+    expect((setupNode?.with as Record<string, unknown>)["node-version"]).toBe(24);
+    expect((setupNode?.with as Record<string, unknown>)["registry-url"]).toBe("https://registry.npmjs.org");
+    const semverge = steps.find((step) => step.uses === "EvanGribar/semverge@main");
+    expect((semverge?.env as Record<string, unknown>).NODE_AUTH_TOKEN).toBe("${{ secrets.NPM_TOKEN }}");
+  });
+
   it("keeps the external-consumer proof pinned and read-only", () => {
     const path = "fixtures/external-consumer/.github/workflows/semverge.yml";
     const content = readFileSync(join(root, path), "utf8");
