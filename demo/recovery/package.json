@@ -1,0 +1,12 @@
+{
+  "name": "semverge-recovery-demo",
+  "private": true,
+  "description": "Kills a real npm publish partway through and shows SemVerge's rerun finishing without publishing twice. Uses a local Verdaccio registry; nothing reaches npmjs.org.",
+  "type": "module",
+  "scripts": {
+    "demo": "node run.mjs"
+  },
+  "devDependencies": {
+    "verdaccio": "6.11.4"
+  }
+}

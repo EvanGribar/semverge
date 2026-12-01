@@ -6,7 +6,7 @@ SemVerge publishes the `semverge` npm package with SemVerge. Nothing else cuts r
 
 1. Every push to `main` runs `.github/workflows/release.yml`. SemVerge plans the next version from merged pull requests and keeps the `semverge/release` pull request up to date.
 2. Merging that release pull request runs the same workflow on the merge commit. SemVerge creates a draft GitHub release that holds the release transaction, runs `npm publish --provenance` (the `prepack` script builds `lib/` first), records the publish in the transaction, and then finalizes the GitHub release.
-3. If the run dies after npm accepted the package but before SemVerge recorded it, rerun the workflow. SemVerge reads the transaction from the draft release, asks the npm registry whether the version already exists, and skips the publish when it does.
+3. If the run dies after npm accepted the package but before SemVerge recorded it, rerun the workflow. SemVerge reads the transaction from the draft release, asks the npm registry whether the version already exists, and skips the publish when it does. [recovery-demo.md](recovery-demo.md) reproduces exactly that failure.
 
 `.semverge.yml` turns this on:
 

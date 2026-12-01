@@ -101,10 +101,26 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 20
         run: git diff --exit-code -- dist/index.cjs dist/index.cjs.map
 
+  recovery-demo:
+    name: recovery demo (killed npm publish, clean rerun)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo/recovery
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: demo/recovery/package-lock.json
+      - run: npm ci
+      - run: npm run demo
+
   required-ci:
     name: required-ci
     if: ${{ always() }}
-    needs: [lint, verify, cloud, browser, platform]
+    needs: [lint, verify, cloud, browser, platform, recovery-demo]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

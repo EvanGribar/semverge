@@ -99,6 +99,15 @@ describe("repository trust surfaces", () => {
     expect(job.permissions).toBeUndefined();
   });
 
+  it("runs the recovery demo in CI and requires it", () => {
+    const ci = yamlFile(".github/workflows/ci.yml");
+    const jobs = ci.jobs as Record<string, Record<string, unknown>>;
+    const steps = jobs["recovery-demo"]?.steps as Array<Record<string, unknown>>;
+    expect(steps.some((step) => step.run === "npm run demo")).toBe(true);
+    expect(jobs["required-ci"]?.needs).toContain("recovery-demo");
+    expect(existsSync(join(root, "demo/recovery/package-lock.json"))).toBe(true);
+  });
+
   it("keeps the external-consumer proof pinned and read-only", () => {
     const path = "fixtures/external-consumer/.github/workflows/semverge.yml";
     const content = readFileSync(join(root, path), "utf8");
