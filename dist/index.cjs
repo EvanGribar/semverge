@@ -9367,10 +9367,10 @@ __export(action_exports, {
 });
 module.exports = __toCommonJS(action_exports);
 var import_node_crypto2 = require("node:crypto");
-var import_node_fs = require("node:fs");
-var import_node_child_process3 = require("node:child_process");
-var import_node_util3 = require("node:util");
-var import_node_path4 = require("node:path");
+var import_node_fs2 = require("node:fs");
+var import_node_child_process4 = require("node:child_process");
+var import_node_util4 = require("node:util");
+var import_node_path5 = require("node:path");
 
 // src/metadata.ts
 var ALLOWED_TYPES = /* @__PURE__ */ new Set(["feature", "fix", "breaking", "docs", "internal", "other"]);
@@ -11447,11 +11447,11 @@ var GitHubClient = class {
     return new Uint8Array(await response.arrayBuffer());
   }
   async uploadReleaseAsset(release, filePath) {
-    const { basename: basename4 } = await import("node:path");
+    const { basename: basename5 } = await import("node:path");
     const content = await (0, import_promises.readFile)(filePath);
     const uploadUrl = release.upload_url.replace(/\{[^}]+\}$/, "");
     const url = new URL(uploadUrl);
-    url.searchParams.set("name", basename4(filePath));
+    url.searchParams.set("name", basename5(filePath));
     const headers = new Headers({
       accept: "application/vnd.github+json",
       "content-type": "application/octet-stream",
@@ -13512,6 +13512,10 @@ async function assertWorkspaceAtCommit(workspace, mergeSha, readHead = readWorks
 }
 
 // src/snapshot.ts
+var import_node_child_process3 = require("node:child_process");
+var import_node_fs = require("node:fs");
+var import_node_path4 = require("node:path");
+var import_node_util3 = require("node:util");
 function snapshotVersion(input2) {
   const parsed = parseVersion(input2.baseVersion.trim());
   if (!parsed) {
@@ -13546,6 +13550,62 @@ function withPackageVersion(content, version) {
 }
 function snapshotDistTag(pullRequest) {
   return `pr-${pullRequest}`;
+}
+var execAsync = (0, import_node_util3.promisify)(import_node_child_process3.exec);
+function shellOptions(cwd) {
+  return { cwd, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 };
+}
+async function packPreview(input2, versionExists) {
+  const manifestPath = (0, import_node_path4.join)(input2.workspace, "package.json");
+  if (!(0, import_node_fs.existsSync)(manifestPath)) {
+    throw new Error("SemVerge preview builds need a package.json at the workspace root.");
+  }
+  const original = (0, import_node_fs.readFileSync)(manifestPath, "utf8");
+  const manifest = JSON.parse(original);
+  if (!manifest.name || manifest.private === true) {
+    throw new Error("SemVerge preview builds need a named, non-private root package; workspace previews are not supported yet.");
+  }
+  const version = snapshotVersion({
+    baseVersion: snapshotBaseVersion(input2.nextVersion, input2.currentVersion ?? manifest.version),
+    pullRequest: input2.number,
+    sha: input2.sha
+  });
+  const destination = (0, import_node_path4.join)(input2.workspace, ".semverge-preview");
+  (0, import_node_fs.mkdirSync)(destination, { recursive: true });
+  let tarball;
+  (0, import_node_fs.writeFileSync)(manifestPath, withPackageVersion(original, version));
+  try {
+    const { stdout } = await execAsync(`npm pack --json --pack-destination "${destination}"`, shellOptions(input2.workspace));
+    const packed = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\[/m))));
+    const filename = packed[0]?.filename;
+    if (!filename) {
+      throw new Error("npm pack did not report a tarball.");
+    }
+    tarball = (0, import_node_path4.join)(destination, (0, import_node_path4.basename)(filename));
+  } finally {
+    (0, import_node_fs.writeFileSync)(manifestPath, original);
+  }
+  const distTag = snapshotDistTag(input2.number);
+  let alreadyPublished = false;
+  if (input2.publish) {
+    alreadyPublished = await versionExists(manifest.name, version, input2.workspace);
+    if (!alreadyPublished) {
+      await execAsync(`npm publish "${tarball}" --tag ${distTag}`, shellOptions(input2.workspace));
+    }
+  }
+  return { name: manifest.name, version, tarball, distTag, published: input2.publish, alreadyPublished };
+}
+function previewMarkdown(preview, label, sha, artifactWhere) {
+  const lines = [`### SemVerge preview build for ${label}`, "", `Built \`${preview.name}@${preview.version}\` from ${sha.slice(0, 7)}.`, ""];
+  if (preview.alreadyPublished) {
+    lines.push("That version was already in the registry, so it was not published again.", "");
+  }
+  if (preview.published) {
+    lines.push("Install it with:", "", "```sh", `npm install ${preview.name}@${preview.distTag}`, "```", "");
+  } else {
+    lines.push(`The tarball is \`${(0, import_node_path4.basename)(preview.tarball)}\`. Download it from ${artifactWhere}, then install it with:`, "", "```sh", `npm install ./${(0, import_node_path4.basename)(preview.tarball)}`, "```", "");
+  }
+  return lines.join("\n");
 }
 
 // src/pr-check.ts
@@ -14819,7 +14879,7 @@ async function buildAiReleaseNotesPreview(plan, config, options = {}) {
 }
 
 // src/action.ts
-var exec2 = (0, import_node_util3.promisify)(import_node_child_process3.exec);
+var exec2 = (0, import_node_util4.promisify)(import_node_child_process4.exec);
 function channelBranchAllowed(branch, defaultBranch, configuredBranch) {
   const expectedBranch = configuredBranch?.replace(/^refs\/heads\//, "");
   return expectedBranch ? branch === expectedBranch : branch === defaultBranch;
@@ -14849,7 +14909,7 @@ function setOutput(name, value) {
     return;
   }
   const delimiter = `SEMVERGE_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-  (0, import_node_fs.appendFileSync)(outputFile, `${name}<<${delimiter}
+  (0, import_node_fs2.appendFileSync)(outputFile, `${name}<<${delimiter}
 ${value}
 ${delimiter}
 `, "utf8");
@@ -14860,10 +14920,10 @@ function log(message) {
 }
 function readEvent() {
   const eventPath = process.env.GITHUB_EVENT_PATH;
-  if (!eventPath || !(0, import_node_fs.existsSync)(eventPath)) {
+  if (!eventPath || !(0, import_node_fs2.existsSync)(eventPath)) {
     return {};
   }
-  return JSON.parse((0, import_node_fs.readFileSync)(eventPath, "utf8"));
+  return JSON.parse((0, import_node_fs2.readFileSync)(eventPath, "utf8"));
 }
 function isDryRun() {
   return input("dry-run").toLowerCase() === "true";
@@ -14878,13 +14938,13 @@ function localWorkspaceFile(path, ref) {
   if (!workspace || ref !== void 0 && !/^[0-9a-f]{7,40}$/i.test(ref)) {
     return void 0;
   }
-  const absolute = (0, import_node_path4.resolve)(workspace, path);
-  const workspaceRelative = (0, import_node_path4.relative)(workspace, absolute);
-  if (workspaceRelative === ".." || workspaceRelative.startsWith(`..${import_node_path4.sep}`) || !(0, import_node_fs.existsSync)(absolute)) {
+  const absolute = (0, import_node_path5.resolve)(workspace, path);
+  const workspaceRelative = (0, import_node_path5.relative)(workspace, absolute);
+  if (workspaceRelative === ".." || workspaceRelative.startsWith(`..${import_node_path5.sep}`) || !(0, import_node_fs2.existsSync)(absolute)) {
     return void 0;
   }
   try {
-    return (0, import_node_fs.statSync)(absolute).isFile() ? (0, import_node_fs.readFileSync)(absolute, "utf8") : void 0;
+    return (0, import_node_fs2.statSync)(absolute).isFile() ? (0, import_node_fs2.readFileSync)(absolute, "utf8") : void 0;
   } catch {
     return void 0;
   }
@@ -14894,7 +14954,7 @@ async function fileAtHead(client, path, ref) {
 }
 async function localCommitFiles(sha) {
   const workspace = process.env.GITHUB_WORKSPACE;
-  if (!workspace || !sha || !/^[0-9a-f]{7,40}$/i.test(sha) || !(0, import_node_fs.existsSync)((0, import_node_path4.join)(workspace, ".git"))) {
+  if (!workspace || !sha || !/^[0-9a-f]{7,40}$/i.test(sha) || !(0, import_node_fs2.existsSync)((0, import_node_path5.join)(workspace, ".git"))) {
     return void 0;
   }
   try {
@@ -15209,7 +15269,7 @@ async function runPostReleaseVerification(client, releaseEvent, config, options 
   setOutput("health", JSON.stringify(report));
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) {
-    (0, import_node_fs.appendFileSync)(summaryFile, `${markdown}
+    (0, import_node_fs2.appendFileSync)(summaryFile, `${markdown}
 `, "utf8");
   }
   const releaseId = releaseDetails?.id ?? releaseEvent.id;
@@ -15496,23 +15556,23 @@ async function persistFinalTransactionState(client, executions, progress) {
   }
 }
 function collectFiles(target, root) {
-  const absolute = (0, import_node_path4.resolve)(root, target);
-  const relativePath = (0, import_node_path4.relative)(root, absolute);
-  if (relativePath === ".." || relativePath.startsWith(`..${import_node_path4.sep}`)) {
+  const absolute = (0, import_node_path5.resolve)(root, target);
+  const relativePath = (0, import_node_path5.relative)(root, absolute);
+  if (relativePath === ".." || relativePath.startsWith(`..${import_node_path5.sep}`)) {
     throw new Error(`Artifact path must stay inside the workspace: ${target}`);
   }
-  if (!(0, import_node_fs.existsSync)(absolute)) {
+  if (!(0, import_node_fs2.existsSync)(absolute)) {
     throw new Error(`Expected artifact does not exist: ${target}`);
   }
-  if ((0, import_node_fs.statSync)(absolute).isFile()) {
+  if ((0, import_node_fs2.statSync)(absolute).isFile()) {
     return [absolute];
   }
-  return (0, import_node_fs.readdirSync)(absolute, { withFileTypes: true }).flatMap((entry) => collectFiles((0, import_node_path4.join)(target, entry.name), root));
+  return (0, import_node_fs2.readdirSync)(absolute, { withFileTypes: true }).flatMap((entry) => collectFiles((0, import_node_path5.join)(target, entry.name), root));
 }
 function artifactDigests(files, workspace) {
   return Object.fromEntries(files.map((file) => {
-    const path = (0, import_node_path4.relative)(workspace, file).split(import_node_path4.sep).join("/");
-    const digest = (0, import_node_crypto2.createHash)("sha256").update((0, import_node_fs.readFileSync)(file)).digest("hex");
+    const path = (0, import_node_path5.relative)(workspace, file).split(import_node_path5.sep).join("/");
+    const digest = (0, import_node_crypto2.createHash)("sha256").update((0, import_node_fs2.readFileSync)(file)).digest("hex");
     return [path, digest];
   }));
 }
@@ -15653,7 +15713,7 @@ async function publishRelease(client, pr, config) {
     if (progress.publishedPackages.includes(id)) {
       continue;
     }
-    const packageWorkspace = packageItem.directory ? (0, import_node_path4.resolve)(workspace, packageItem.directory) : workspace;
+    const packageWorkspace = packageItem.directory ? (0, import_node_path5.resolve)(workspace, packageItem.directory) : workspace;
     const ecosystem = packageEcosystem(packageItem);
     const publisher = publishConfigForEcosystem(config, ecosystem);
     if (!publisher.enabled) {
@@ -15723,7 +15783,7 @@ async function publishRelease(client, pr, config) {
     const uploaded = new Set(progress.uploadedAssets[execution.tag] ?? []);
     const existingAssets = new Set((execution.release.assets ?? []).map((asset) => asset.name));
     for (const file of artifactFiles) {
-      const assetName = (0, import_node_path4.basename)(file);
+      const assetName = (0, import_node_path5.basename)(file);
       if (existingAssets.has(assetName)) {
         uploaded.add(assetName);
         progress = recordReleaseTransactionEvent(progress, { key: `asset:${execution.tag}:${assetName}`, kind: "asset-detected", target: assetName, detail: "Release already contains this asset; no duplicate upload was attempted." });
@@ -15831,7 +15891,7 @@ async function checkPullRequest(client, pr, config, options = {}) {
   const markdown = pullRequestReleaseCheckMarkdown(check, pr.number);
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) {
-    (0, import_node_fs.appendFileSync)(summaryFile, `${markdown}
+    (0, import_node_fs2.appendFileSync)(summaryFile, `${markdown}
 `);
   }
   log(markdown);
@@ -15849,66 +15909,30 @@ async function checkPullRequest(client, pr, config, options = {}) {
   return check;
 }
 async function buildPullRequestPreview(pr, check, publish) {
-  const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
-  const manifestPath = (0, import_node_path4.join)(workspace, "package.json");
-  if (!(0, import_node_fs.existsSync)(manifestPath)) {
-    throw new Error("SemVerge preview builds need a package.json at the workspace root.");
-  }
-  const original = (0, import_node_fs.readFileSync)(manifestPath, "utf8");
-  const manifest = JSON.parse(original);
-  if (!manifest.name || manifest.private === true) {
-    throw new Error("SemVerge preview builds need a named, non-private root package; workspace previews are not supported yet.");
-  }
-  const version = snapshotVersion({
-    baseVersion: snapshotBaseVersion(check.nextVersion, check.currentVersion ?? manifest.version),
-    pullRequest: pr.number,
-    sha: pr.head.sha
-  });
-  const destination = (0, import_node_path4.join)(workspace, ".semverge-preview");
-  (0, import_node_fs.mkdirSync)(destination, { recursive: true });
-  let tarball;
-  (0, import_node_fs.writeFileSync)(manifestPath, withPackageVersion(original, version));
-  try {
-    const { stdout } = await exec2(`npm pack --json --pack-destination "${destination}"`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
-    const packed = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\[/m))));
-    const filename = packed[0]?.filename;
-    if (!filename) {
-      throw new Error("npm pack did not report a tarball.");
-    }
-    tarball = (0, import_node_path4.join)(destination, (0, import_node_path4.basename)(filename));
-  } finally {
-    (0, import_node_fs.writeFileSync)(manifestPath, original);
-  }
-  setOutput("snapshot-version", version);
-  setOutput("snapshot-tarball", tarball);
-  const distTag = snapshotDistTag(pr.number);
-  const lines = [
-    `### SemVerge preview build for #${pr.number}`,
-    "",
-    `Built \`${manifest.name}@${version}\` from ${pr.head.sha.slice(0, 7)}.`,
-    ""
-  ];
   if (publish) {
     const baseRepository = process.env.GITHUB_REPOSITORY ?? "";
     if (!pr.head.repo?.full_name || pr.head.repo.full_name !== baseRepository) {
-      throw new Error("SemVerge does not publish previews of pull requests from forks; the tarball was built but not published.");
+      throw new Error("SemVerge does not publish previews of pull requests from forks.");
     }
-    if (await npmVersionExists(manifest.name, version, workspace)) {
-      log(`${manifest.name}@${version} is already in the registry; the preview was not published again.`);
-    } else {
-      await exec2(`npm publish "${tarball}" --tag ${distTag}`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
-    }
-    lines.push("Install it with:", "", "```sh", `npm install ${manifest.name}@${distTag}`, "```", "");
-  } else {
-    lines.push(`The tarball is \`${(0, import_node_path4.basename)(tarball)}\`. Download it from this run's artifacts, then install it with:`, "", "```sh", `npm install ./${(0, import_node_path4.basename)(tarball)}`, "```", "");
   }
+  const preview = await packPreview({
+    workspace: process.env.GITHUB_WORKSPACE ?? process.cwd(),
+    ...check.nextVersion ? { nextVersion: check.nextVersion } : {},
+    ...check.currentVersion ? { currentVersion: check.currentVersion } : {},
+    number: pr.number,
+    sha: pr.head.sha,
+    publish
+  }, npmVersionExists);
+  setOutput("snapshot-version", preview.version);
+  setOutput("snapshot-tarball", preview.tarball);
+  const markdown = previewMarkdown(preview, `#${pr.number}`, pr.head.sha, "this run's artifacts");
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) {
-    (0, import_node_fs.appendFileSync)(summaryFile, `${lines.join("\n")}
+    (0, import_node_fs2.appendFileSync)(summaryFile, `${markdown}
 `);
   }
-  log(lines.join("\n"));
-  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${manifest.name}@${version}${publish ? `, published under the ${distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}
+  log(markdown);
+  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${preview.name}@${preview.version}${publish ? `, published under the ${preview.distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}
 `);
 }
 async function run() {

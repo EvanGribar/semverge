@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { exec as execCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, relative, join, basename, sep } from "node:path";
@@ -15,7 +15,7 @@ import { compareVersions, parseVersion } from "./semver.js";
 import { assertNpmProvenanceEnvironment, npmPublishCommand, npmVersionExists } from "./npm.js";
 import { ociImageVersionDigest, ociImageVersionExists, parseOciImageRepository, publishConfigForEcosystem, publisherName, registryVersionExists, renderOciPublishCommand } from "./registries.js";
 import { assertWorkspaceAtCommit } from "./workspace-integrity.js";
-import { snapshotBaseVersion, snapshotDistTag, snapshotVersion, withPackageVersion } from "./snapshot.js";
+import { packPreview, previewMarkdown } from "./snapshot.js";
 import { evaluatePullRequestReleaseCheck, pullRequestReleaseCheckAnnotation, pullRequestReleaseCheckMarkdown } from "./pr-check.js";
 import { advanceReleaseTransaction, createReleaseTransaction, mergeReleaseTransactions, parseReleaseTransactionBody, recordReleaseTransactionEvent, releaseTransactionBody, updateReleaseTransactionBody, type ReleaseTransaction } from "./transaction.js";
 import { createPluginRegistryFromConfig, runTransactionOwnedPluginHook, type ReleasePluginPackage } from "./plugin-sdk.js";
@@ -1202,65 +1202,29 @@ async function checkPullRequest(client: GitHubClient, pr: GitHubPullRequest, con
 // CI build of the pull request. It publishes only when asked to, never for a fork, and only
 // under the pr-<number> dist-tag, so `latest` never moves.
 async function buildPullRequestPreview(pr: GitHubPullRequest, check: NonNullable<Awaited<ReturnType<typeof checkPullRequest>>>, publish: boolean): Promise<void> {
-  const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
-  const manifestPath = join(workspace, "package.json");
-  if (!existsSync(manifestPath)) {
-    throw new Error("SemVerge preview builds need a package.json at the workspace root.");
-  }
-  const original = readFileSync(manifestPath, "utf8");
-  const manifest = JSON.parse(original) as { name?: string; version?: string; private?: boolean; workspaces?: unknown };
-  if (!manifest.name || manifest.private === true) {
-    throw new Error("SemVerge preview builds need a named, non-private root package; workspace previews are not supported yet.");
-  }
-  const version = snapshotVersion({
-    baseVersion: snapshotBaseVersion(check.nextVersion, check.currentVersion ?? manifest.version),
-    pullRequest: pr.number,
-    sha: pr.head.sha
-  });
-  const destination = join(workspace, ".semverge-preview");
-  mkdirSync(destination, { recursive: true });
-  let tarball: string;
-  writeFileSync(manifestPath, withPackageVersion(original, version));
-  try {
-    const { stdout } = await exec(`npm pack --json --pack-destination "${destination}"`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
-    const packed = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\[/m)))) as Array<{ filename?: string }>;
-    const filename = packed[0]?.filename;
-    if (!filename) {
-      throw new Error("npm pack did not report a tarball.");
-    }
-    tarball = join(destination, basename(filename));
-  } finally {
-    writeFileSync(manifestPath, original);
-  }
-  setOutput("snapshot-version", version);
-  setOutput("snapshot-tarball", tarball);
-  const distTag = snapshotDistTag(pr.number);
-  const lines = [
-    `### SemVerge preview build for #${pr.number}`,
-    "",
-    `Built \`${manifest.name}@${version}\` from ${pr.head.sha.slice(0, 7)}.`,
-    ""
-  ];
   if (publish) {
     const baseRepository = process.env.GITHUB_REPOSITORY ?? "";
     if (!pr.head.repo?.full_name || pr.head.repo.full_name !== baseRepository) {
-      throw new Error("SemVerge does not publish previews of pull requests from forks; the tarball was built but not published.");
+      throw new Error("SemVerge does not publish previews of pull requests from forks.");
     }
-    if (await npmVersionExists(manifest.name, version, workspace)) {
-      log(`${manifest.name}@${version} is already in the registry; the preview was not published again.`);
-    } else {
-      await exec(`npm publish "${tarball}" --tag ${distTag}`, { cwd: workspace, shell: process.env.ComSpec ?? "/bin/sh", maxBuffer: 1024 * 1024 * 20 });
-    }
-    lines.push("Install it with:", "", "```sh", `npm install ${manifest.name}@${distTag}`, "```", "");
-  } else {
-    lines.push(`The tarball is \`${basename(tarball)}\`. Download it from this run's artifacts, then install it with:`, "", "```sh", `npm install ./${basename(tarball)}`, "```", "");
   }
+  const preview = await packPreview({
+    workspace: process.env.GITHUB_WORKSPACE ?? process.cwd(),
+    ...(check.nextVersion ? { nextVersion: check.nextVersion } : {}),
+    ...(check.currentVersion ? { currentVersion: check.currentVersion } : {}),
+    number: pr.number,
+    sha: pr.head.sha,
+    publish
+  }, npmVersionExists);
+  setOutput("snapshot-version", preview.version);
+  setOutput("snapshot-tarball", preview.tarball);
+  const markdown = previewMarkdown(preview, `#${pr.number}`, pr.head.sha, "this run's artifacts");
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) {
-    appendFileSync(summaryFile, `${lines.join("\n")}\n`);
+    appendFileSync(summaryFile, `${markdown}\n`);
   }
-  log(lines.join("\n"));
-  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${manifest.name}@${version}${publish ? `, published under the ${distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}\n`);
+  log(markdown);
+  process.stdout.write(`::notice title=SemVerge preview build::${annotationText(`${preview.name}@${preview.version}${publish ? `, published under the ${preview.distTag} tag` : ", attached to this run as a tarball"}. ${check.message}`)}\n`);
 }
 
 export async function run(): Promise<void> {

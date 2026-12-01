@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -125,7 +125,7 @@ describe("preview builds in the Action", () => {
       outputs: readFileSync(outputPath, "utf8"),
       manifestAfter: readFileSync(join(workspace, "package.json"), "utf8"),
       manifest,
-      tarballs: readdirSync(join(workspace, ".semverge-preview"))
+      tarballs: existsSync(join(workspace, ".semverge-preview")) ? readdirSync(join(workspace, ".semverge-preview")) : []
     };
     rmSync(directory, { recursive: true, force: true });
     return result;
@@ -145,6 +145,6 @@ describe("preview builds in the Action", () => {
   it("refuses to publish a preview of a fork's pull request", async () => {
     const result = await runPreview({ publish: true, headRepository: "someone/fork" });
     expect((result.error as Error).message).toMatch(/does not publish previews of pull requests from forks/);
-    expect(result.tarballs).toHaveLength(1);
+    expect(result.tarballs).toHaveLength(0);
   }, 60_000);
 });
