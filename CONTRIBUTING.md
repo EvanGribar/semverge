@@ -15,6 +15,10 @@ bundle` after changing action code and make sure the generated bundle and source
 map are committed. If `actionlint` is installed locally, run it from the
 repository root before opening a workflow change.
 
+## Coding agents
+
+[AGENTS.md](AGENTS.md) holds the setup commands, repository map, and rules for coding agents. Claude Code loads it through [CLAUDE.md](CLAUDE.md). Keep it current when commands, layout, or release rules change; `tests/repository-hygiene.test.ts` checks that the `pnpm` scripts it names exist.
+
 ## Public pull requests
 
 Contributors may work from a fork. The `pull_request` CI and security checks

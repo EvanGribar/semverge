@@ -9,3 +9,4 @@ platform/build/
 *.sqlite-wal
 *.sqlite-shm
 .impeccable/review/
+tests/scratch/

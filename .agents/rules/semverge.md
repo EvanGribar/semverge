@@ -1,12 +1,13 @@
-# SemVerge Agent Rules & Guidelines
+# SemVerge Agent Rules
 
-Welcome! This repository uses a versioned release planning and publication engine. When working on SemVerge, follow these guidelines.
+The full, tool-neutral instructions live in [AGENTS.md](../../AGENTS.md) at the repository root. Read it before making changes. The short version:
 
 ## Development Workflows
 
-- **Testing**: Run the full vitest suite using `npm run test`.
-- **Validation**: Always run `npm run typecheck && npm run build && npm run bundle` before final verification.
-- **Convention**: Commits should follow conventional commit rules (e.g., `feat:`, `fix:`, `chore:`, `test:`, `docs:`) to ensure correct automated version bump calculation.
+- **Install**: `pnpm install --frozen-lockfile` (pnpm 10.32.1, Node 20+). Do not use npm in the root package.
+- **Testing**: `pnpm test`, or one file with `pnpm vitest run tests/<file>.test.ts`.
+- **Validation**: `pnpm verify` (typecheck, test, build, bundle) before you finish. Commit `dist/index.cjs` and `dist/index.cjs.map` when Action code changes.
+- **Convention**: Commits and PR titles follow conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`, `feat!:`) because SemVerge derives its own version bump from them.
 
 ## Plugins & Transactional Side Effects
 
@@ -15,6 +16,11 @@ Welcome! This repository uses a versioned release planning and publication engin
 - Executors must be registered in the plugin for all effect kinds.
 - Implement the `detect` interface in executors to verify if a side effect has already occurred. This ensures idempotency during recovery reruns.
 - The `recover` hook must actively reconcile state rather than simply log it.
+
+## Agent Interfaces
+
+- Local MCP tools stay read-only and return the same JSON as their CLI equivalents. `tests/agent-mcp.test.ts` enforces this.
+- The release engine stays deterministic; AI features are advisory only.
 
 ## Branch Security
 

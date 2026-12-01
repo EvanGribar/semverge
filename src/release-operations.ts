@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseChange } from "./changes.js";
 import { parseConfig, validateConfig, validateConfigContent, type ConfigValidationIssue } from "./config.js";
 import { inspectRepository } from "./doctor.js";
+import { explainReleasePlan } from "./explain.js";
 import { discoverPackages } from "./packages.js";
 import { buildReleasePlan } from "./release.js";
 import { parseVersion } from "./semver.js";
@@ -154,6 +155,18 @@ export function summarizeLocalPlan(plan: LocalPlan) {
       ? { mode: plan.mode, packages: plan.packages.map((item) => ({ id: item.package.id, ...summarizeVersion(item.plan) })) }
       : summarizeVersion(plan))
   };
+}
+
+export function primaryLocalPlan(plan: LocalPlan): ReleasePlan {
+  if ("bump" in plan) {
+    return plan;
+  }
+  return plan.packages[0]?.plan ?? buildReleasePlan({ currentVersion: plan.version, changes: plan.changes });
+}
+
+export async function explainLocalRelease(cwd: string, configPath: string, title: string) {
+  const plan = await localPlan(cwd, configPath, title);
+  return { ...summarizeLocalPlan(plan), explanation: explainReleasePlan(primaryLocalPlan(plan)) };
 }
 
 async function checkoutFile(root: string, path: string): Promise<string | undefined> {

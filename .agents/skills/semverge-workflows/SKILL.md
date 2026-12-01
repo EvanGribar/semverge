@@ -5,30 +5,34 @@ description: Guidance on developing, planning, testing, and recovering SemVerge 
 
 # SemVerge Agent Workflows Cheat Sheet
 
-Use this skill when you need to develop, configure, or run SemVerge release tasks or transactional plugins.
+Use this skill when you need to develop, configure, or run SemVerge release tasks or transactional plugins. Repository rules and the full command list are in [AGENTS.md](../../../AGENTS.md).
 
 ## Common CLI Commands
 
+- Install dependencies:
+  ```bash
+  pnpm install --frozen-lockfile
+  ```
 - Run all unit and integration tests:
   ```bash
-  npm run test
+  pnpm test
   ```
 - Run a specific test file:
   ```bash
-  npx vitest run tests/plugin-execution.test.ts
+  pnpm vitest run tests/plugin-execution.test.ts
   ```
-- Run CLI typecheck and build steps:
+- Run the full verification used by CI (typecheck, test, build, bundle):
   ```bash
-  npm run typecheck && npm run build && npm run bundle
+  pnpm verify
   ```
-- Trigger local recovery for a transaction:
+- Trigger local recovery for a transaction (after `pnpm build`; add `--json` for machine-readable output):
   ```bash
-  node dist/cli.js recover <transaction-id> --state .semverge/release-state/<transaction-id>.json
+  node lib/cli.js recover <transaction-id> --state .semverge/release-state/<transaction-id>.json
   ```
 
 ## Writing a Plugin
 
-A plugin must export a default object matching the `SemVergeReleasePlugin` structure defined in [`src/plugin-sdk.ts`](file:///C:/Users/evang/.gemini/antigravity/scratch/semverge/src/plugin-sdk.ts):
+A plugin must export a default object matching the `SemVergeReleasePlugin` structure defined in [`src/plugin-sdk.ts`](../../../src/plugin-sdk.ts):
 
 ```javascript
 export default {
