@@ -1,7 +1,7 @@
 {
   "name": "semverge",
   "version": "0.14.0",
-  "description": "Release-readiness automation for Node.js and GitHub: versioning, customer communication, artifacts, npm publishing, and post-release verification.",
+  "description": "Stops updates to an AI tool from quietly breaking the assistants that use it: checks what an MCP server shows agents, picks the honest version and writes plain-English release notes.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -28,10 +28,7 @@
     "bundle": "esbuild src/action.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.cjs --sourcemap --sources-content=false && esbuild src/interface-action.ts --bundle --platform=node --target=node22 --format=cjs --outfile=agent-interface/dist/index.cjs --sourcemap --sources-content=false",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm bundle",
-    "platform:build": "pnpm build && tsc -p platform/tsconfig.json",
-    "platform:test": "pnpm build && vitest run --config platform/vitest.config.ts",
-    "platform:start": "node platform/build/server.js"
+    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm bundle"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

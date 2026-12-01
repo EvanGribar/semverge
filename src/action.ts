@@ -10,6 +10,8 @@ import { readinessMarkdown } from "./readiness.js";
 import { releaseTagName, GitHubClient, type GitHubCommitSummary, type GitHubPullRequest, type GitHubRelease } from "./github.js";
 import { discoverPackages } from "./packages.js";
 import { buildWorkspaceReleasePlan, type WorkspaceReleasePlan } from "./workspace-release.js";
+import { agentInterfaceConfigFromContent } from "./agent-interface.js";
+import { interfaceReleaseChangeSince } from "./interface-release.js";
 import { evaluatePostReleaseVerification, postReleaseVerificationMarkdown, versionFromReleaseTag, type PostReleaseVerificationObservation, type PostReleaseVerificationReport } from "./health.js";
 import { compareVersions, parseVersion } from "./semver.js";
 import { assertNpmProvenanceEnvironment, npmPublishCommand, npmVersionExists } from "./npm.js";
@@ -575,6 +577,19 @@ async function prepareRelease(client: GitHubClient, head: string, config: SemVer
     channel = selectedChannel(config, changes, branch, requestedChannel) ?? channel;
     effectiveConfig = withChannelPolicy(config, channel.name);
   }
+  // What agents see is part of what changed: a saved agent-interface.json decides the version too.
+  const interfaceConfigPath = input("config") || ".semverge.yml";
+  const interfaceChange = await interfaceReleaseChangeSince({
+    config: agentInterfaceConfigFromContent((await client.getFile(interfaceConfigPath, head)) ?? undefined, interfaceConfigPath),
+    previousRef: await latestReleaseTag(client, effectiveConfig),
+    currentRef: head,
+    read: (path, ref) => client.getFile(path, ref),
+    warn: (message) => log(message)
+  });
+  if (interfaceChange) {
+    log(`What agents see changed since the last release: ${interfaceChange.customerSummary}`);
+    changes = [...changes, interfaceChange];
+  }
   const channelBranch = channel?.policy.branch?.replace(/^refs\/heads\//, "");
   if (!channelBranchAllowed(branch, defaultBranch, channelBranch)) {
     log(`Ignoring push to ${branch}; ${channel ? `${channel.name} channel requires ${channelBranch ?? defaultBranch}` : `release preparation runs on ${defaultBranch}`}.`);
@@ -670,12 +685,18 @@ async function prepareRelease(client: GitHubClient, head: string, config: SemVer
   log(`${existing ? "Updated" : "Created"} release PR: ${releasePr.html_url}`);
 }
 
-function isSemVergeReleasePullRequest(pr: GitHubPullRequest, config: SemVergeConfig): boolean {
+/**
+ * A release PR is one whose branch is exactly a configured release branch. Matching any
+ * `semverge/` branch made ordinary PRs such as `semverge/node-24` count as release PRs, so
+ * merging one tried to publish a release.
+ */
+export function isSemVergeReleasePullRequest(pr: Pick<GitHubPullRequest, "head" | "title">, config: SemVergeConfig): boolean {
+  const branch = (value: string) => value.replace(/^refs\/heads\//, "");
   const releaseBranches = new Set([
-    config.release.branch,
-    ...Object.values(config.release.channels).flatMap((policy) => policy.releaseBranch ? [policy.releaseBranch.replace(/^refs\/heads\//, "")] : [])
+    branch(config.release.branch),
+    ...Object.values(config.release.channels).flatMap((policy) => policy.releaseBranch ? [branch(policy.releaseBranch)] : [])
   ]);
-  return (releaseBranches.has(pr.head.ref) || pr.head.ref.startsWith("semverge/")) && /release/i.test(pr.title);
+  return releaseBranches.has(pr.head.ref) && /release/i.test(pr.title);
 }
 
 interface PublishedPackage {

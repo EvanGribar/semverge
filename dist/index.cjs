@@ -1001,14 +1001,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text;
+        return text2;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text.length <= endStep)
-        return text;
+      if (text2.length <= endStep)
+        return text2;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1025,14 +1025,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text, i, indent.length);
+        i = consumeMoreIndentedLines(text2, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text[i += 1]; ) {
+      for (let ch; ch = text2[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text[i + 1]) {
+          switch (text2[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1049,12 +1049,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text, i, indent.length);
+            i = consumeMoreIndentedLines(text2, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text[i + 1];
+            const next = text2[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1066,12 +1066,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text[i += 1];
+                ch = text2[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text;
+                return text2;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1086,39 +1086,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text;
+        return text2;
       if (onFold)
         onFold();
-      let res = text.slice(0, folds[0]);
+      let res = text2.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text.length;
+        const end2 = folds[i2 + 1] || text2.length;
         if (fold === 0)
           res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text[fold]}\\`;
+            res += `${text2[fold]}\\`;
           res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text, i, indent) {
+    function consumeMoreIndentedLines(text2, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text[start];
+      let ch = text2[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text[++i];
+          ch = text2[++i];
         } else {
           do {
-            ch = text[++i];
+            ch = text2[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text[start];
+          ch = text2[start];
         }
       }
       return end;
@@ -3772,7 +3772,7 @@ ${pointer}
 var require_resolve_props = __commonJS({
   "node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-props.js"(exports2) {
     "use strict";
-    function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
+    function resolveProps(tokens2, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
       let spaceBefore = false;
       let atNewline = startOnNewline;
       let hasSpace = startOnNewline;
@@ -3787,7 +3787,7 @@ var require_resolve_props = __commonJS({
       let comma = null;
       let found = null;
       let start = null;
-      for (const token of tokens) {
+      for (const token of tokens2) {
         if (reqSpace) {
           if (token.type !== "space" && token.type !== "newline" && token.type !== "comma")
             onError(token.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
@@ -3878,7 +3878,7 @@ var require_resolve_props = __commonJS({
             hasSpace = false;
         }
       }
-      const last = tokens[tokens.length - 1];
+      const last = tokens2[tokens2.length - 1];
       const end = last ? last.offset + last.source.length : offset;
       if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
         onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
@@ -5218,8 +5218,8 @@ ${cb}` : comment;
        * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
        * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
        */
-      *compose(tokens, forceDoc = false, endOffset = -1) {
-        for (const token of tokens)
+      *compose(tokens2, forceDoc = false, endOffset = -1) {
+        for (const token of tokens2)
           yield* this.next(token);
         yield* this.end(forceDoc, endOffset);
       }
@@ -6348,15 +6348,15 @@ var require_parser = __commonJS({
     var node_process = require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i = 0; i < list.length; ++i)
-        if (list[i].type === type)
+    function includesToken(list2, type) {
+      for (let i = 0; i < list2.length; ++i)
+        if (list2[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i = 0; i < list.length; ++i) {
-        switch (list[i].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i = 0; i < list2.length; ++i) {
+        switch (list2[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -8038,7 +8038,7 @@ var require_sort = __commonJS({
   "node_modules/.pnpm/semver@7.8.5/node_modules/semver/functions/sort.js"(exports2, module2) {
     "use strict";
     var compareBuild = require_compare_build();
-    var sort = (list, loose) => list.sort((a, b) => compareBuild(a, b, loose));
+    var sort = (list2, loose) => list2.sort((a, b) => compareBuild(a, b, loose));
     module2.exports = sort;
   }
 });
@@ -8048,7 +8048,7 @@ var require_rsort = __commonJS({
   "node_modules/.pnpm/semver@7.8.5/node_modules/semver/functions/rsort.js"(exports2, module2) {
     "use strict";
     var compareBuild = require_compare_build();
-    var rsort = (list, loose) => list.sort((a, b) => compareBuild(b, a, loose));
+    var rsort = (list2, loose) => list2.sort((a, b) => compareBuild(b, a, loose));
     module2.exports = rsort;
   }
 });
@@ -9363,6 +9363,7 @@ var action_exports = {};
 __export(action_exports, {
   channelBranchAllowed: () => channelBranchAllowed,
   channelFromBranch: () => channelFromBranch,
+  isSemVergeReleasePullRequest: () => isSemVergeReleasePullRequest,
   run: () => run
 });
 module.exports = __toCommonJS(action_exports);
@@ -9724,6 +9725,223 @@ var import_yaml3 = __toESM(require_dist(), 1);
 
 // src/agent-interface.ts
 var import_yaml = __toESM(require_dist(), 1);
+var AGENT_INTERFACE_FORMAT = "semverge.agent-interface/v1";
+var DEFAULT_AGENT_INTERFACE_FILE = "agent-interface.json";
+var INTERFACE_SECTIONS = ["tools", "resources", "resourceTemplates", "prompts", "instructions"];
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+function text(value) {
+  return typeof value === "string" && value.trim() ? value : void 0;
+}
+function canonicalize(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (isRecord(value)) {
+    const result = {};
+    for (const key of Object.keys(value).sort()) {
+      if (key === "_meta" || value[key] === void 0) continue;
+      result[key] = canonicalize(value[key]);
+    }
+    return result;
+  }
+  return value;
+}
+function compact(value) {
+  for (const key of Object.keys(value)) {
+    if (value[key] === void 0) delete value[key];
+  }
+  return value;
+}
+function list(value) {
+  return Array.isArray(value) ? value.filter(isRecord) : [];
+}
+function byKey(items, key) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const item of items) seen.set(key(item), item);
+  return [...seen.values()].sort((a, b) => key(a).localeCompare(key(b)));
+}
+function normalizeInterface(raw, ignore = []) {
+  const skip = new Set(ignore);
+  const serverInfo = isRecord(raw.serverInfo) ? raw.serverInfo : void 0;
+  const tools = skip.has("tools") ? [] : byKey(list(raw.tools).filter((tool) => text(tool.name)).map((tool) => compact({
+    name: String(tool.name),
+    title: text(tool.title),
+    description: text(tool.description),
+    inputSchema: isRecord(tool.inputSchema) ? canonicalize(tool.inputSchema) : void 0,
+    outputSchema: isRecord(tool.outputSchema) ? canonicalize(tool.outputSchema) : void 0,
+    annotations: isRecord(tool.annotations) ? canonicalize(tool.annotations) : void 0
+  })), (tool) => tool.name);
+  const resources = skip.has("resources") ? [] : byKey(list(raw.resources).filter((item) => text(item.uri)).map((item) => compact({
+    uri: String(item.uri),
+    name: text(item.name),
+    title: text(item.title),
+    description: text(item.description),
+    mimeType: text(item.mimeType)
+  })), (item) => item.uri);
+  const resourceTemplates = skip.has("resourceTemplates") ? [] : byKey(list(raw.resourceTemplates).filter((item) => text(item.uriTemplate)).map((item) => compact({
+    uriTemplate: String(item.uriTemplate),
+    name: text(item.name),
+    title: text(item.title),
+    description: text(item.description),
+    mimeType: text(item.mimeType)
+  })), (item) => item.uriTemplate);
+  const prompts = skip.has("prompts") ? [] : byKey(list(raw.prompts).filter((item) => text(item.name)).map((item) => {
+    const args = list(item.arguments).filter((arg) => text(arg.name)).map((arg) => compact({
+      name: String(arg.name),
+      description: text(arg.description),
+      required: arg.required === true ? true : void 0
+    })).sort((a, b) => a.name.localeCompare(b.name));
+    return compact({
+      name: String(item.name),
+      title: text(item.title),
+      description: text(item.description),
+      arguments: args.length > 0 ? args : void 0
+    });
+  }), (item) => item.name);
+  const server = serverInfo ? compact({ name: text(serverInfo.name) }) : void 0;
+  return compact({
+    format: AGENT_INTERFACE_FORMAT,
+    server: server && Object.keys(server).length > 0 ? server : void 0,
+    instructions: skip.has("instructions") ? void 0 : text(raw.instructions),
+    tools,
+    resources,
+    resourceTemplates,
+    prompts
+  });
+}
+function parseInterfaceDocument(content, source = "interface file", ignore = []) {
+  let value;
+  try {
+    value = JSON.parse(content);
+  } catch (error2) {
+    throw new Error(`${source} is not valid JSON: ${error2 instanceof Error ? error2.message : String(error2)}`);
+  }
+  if (Array.isArray(value)) {
+    return normalizeInterface({ tools: value }, ignore);
+  }
+  if (!isRecord(value)) {
+    throw new Error(`${source} must contain a JSON object or an array of tools.`);
+  }
+  if (value.format !== void 0 && value.format !== AGENT_INTERFACE_FORMAT) {
+    throw new Error(`${source} uses format ${String(value.format)}, but this SemVerge reads ${AGENT_INTERFACE_FORMAT}.`);
+  }
+  return normalizeInterface({
+    serverInfo: value.server ?? value.serverInfo,
+    instructions: value.instructions,
+    tools: value.tools,
+    resources: value.resources,
+    resourceTemplates: value.resourceTemplates,
+    prompts: value.prompts
+  }, ignore);
+}
+function splitCommand(line) {
+  const parts = [];
+  let current = "";
+  let quote;
+  let started = false;
+  for (const char of line.trim()) {
+    if (quote) {
+      if (char === quote) quote = void 0;
+      else current += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      started = true;
+    } else if (/\s/.test(char)) {
+      if (started) parts.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += char;
+      started = true;
+    }
+  }
+  if (quote) throw new Error(`The server command has an unclosed ${quote} quote.`);
+  if (started) parts.push(current);
+  const [command, ...args] = parts;
+  if (!command) throw new Error("The server command is empty.");
+  return { command, args };
+}
+function stringRecord(value) {
+  if (value === void 0) return {};
+  if (!isRecord(value) || Object.values(value).some((item) => typeof item !== "string")) return void 0;
+  return value;
+}
+function validateAgentInterfaceSection(raw, issues) {
+  const value = raw.agentInterface;
+  if (value === void 0) return;
+  if (!isRecord(value)) {
+    issues.push({ path: "agentInterface", severity: "error", message: "must be an object" });
+    return;
+  }
+  if (value.file !== void 0 && (typeof value.file !== "string" || !value.file.trim())) {
+    issues.push({ path: "agentInterface.file", severity: "error", message: "must be a non-empty path" });
+  }
+  if (value.ignore !== void 0 && (!Array.isArray(value.ignore) || value.ignore.some((item) => !INTERFACE_SECTIONS.includes(item)))) {
+    issues.push({ path: "agentInterface.ignore", severity: "error", message: `must list only: ${INTERFACE_SECTIONS.join(", ")}` });
+  }
+  if (value.server === void 0) return;
+  const server = value.server;
+  if (!isRecord(server)) {
+    issues.push({ path: "agentInterface.server", severity: "error", message: "must be an object with command or url" });
+    return;
+  }
+  const hasCommand = typeof server.command === "string" && server.command.trim().length > 0;
+  const hasUrl = typeof server.url === "string" && server.url.trim().length > 0;
+  if (hasCommand === hasUrl) {
+    issues.push({ path: "agentInterface.server", severity: "error", message: "needs exactly one of command (a local server) or url (a remote server)" });
+  }
+  if (hasUrl && !/^https?:\/\//i.test(String(server.url))) {
+    issues.push({ path: "agentInterface.server.url", severity: "error", message: "must start with http:// or https://" });
+  }
+  if (server.args !== void 0 && (!Array.isArray(server.args) || server.args.some((item) => typeof item !== "string"))) {
+    issues.push({ path: "agentInterface.server.args", severity: "error", message: "must be a list of strings" });
+  }
+  if (server.cwd !== void 0 && typeof server.cwd !== "string") {
+    issues.push({ path: "agentInterface.server.cwd", severity: "error", message: "must be a string" });
+  }
+  if (stringRecord(server.headers) === void 0) {
+    issues.push({ path: "agentInterface.server.headers", severity: "error", message: "must map header names to strings" });
+  }
+  if (server.timeoutMs !== void 0 && (typeof server.timeoutMs !== "number" || server.timeoutMs < 1e3 || server.timeoutMs > 6e5)) {
+    issues.push({ path: "agentInterface.server.timeoutMs", severity: "error", message: "must be a number from 1000 to 600000" });
+  }
+}
+function agentInterfaceConfigFromContent(content, fileName = ".semverge.yml") {
+  const fallback = { file: DEFAULT_AGENT_INTERFACE_FILE, ignore: [] };
+  if (!content?.trim()) return fallback;
+  const raw = fileName.toLowerCase().endsWith(".json") ? JSON.parse(content) : (0, import_yaml.parse)(content);
+  if (!isRecord(raw)) return fallback;
+  const issues = [];
+  validateAgentInterfaceSection(raw, issues);
+  const errors = issues.filter((issue2) => issue2.severity === "error");
+  if (errors.length > 0) {
+    throw new Error(`${fileName} has an invalid agentInterface section: ${errors.map((issue2) => `${issue2.path} ${issue2.message}`).join("; ")}`);
+  }
+  const section2 = raw.agentInterface;
+  if (!isRecord(section2)) return fallback;
+  const config = {
+    file: typeof section2.file === "string" ? section2.file.trim() : DEFAULT_AGENT_INTERFACE_FILE,
+    ignore: Array.isArray(section2.ignore) ? section2.ignore : []
+  };
+  const server = section2.server;
+  if (isRecord(server)) {
+    const timeoutMs = typeof server.timeoutMs === "number" ? server.timeoutMs : void 0;
+    if (typeof server.url === "string") {
+      config.server = { url: server.url.trim(), headers: stringRecord(server.headers) ?? {}, timeoutMs };
+    } else if (typeof server.command === "string") {
+      const parsed = splitCommand(server.command);
+      config.server = {
+        command: parsed.command,
+        args: [...parsed.args, ...Array.isArray(server.args) ? server.args : []],
+        cwd: typeof server.cwd === "string" ? server.cwd : void 0,
+        timeoutMs
+      };
+    }
+  }
+  return config;
+}
 
 // src/registries.ts
 var PYPI_JSON_URL = "https://pypi.org/pypi";
@@ -11219,11 +11437,11 @@ var GitHubClient = class {
     if (allowNotFound && response.status === 404) {
       return { data: null, next: null };
     }
-    const text = await response.text();
+    const text2 = await response.text();
     if (!response.ok) {
-      throw new Error(`GitHub API ${options.method ?? "GET"} ${path} failed (${response.status}): ${text.slice(0, 500)}`);
+      throw new Error(`GitHub API ${options.method ?? "GET"} ${path} failed (${response.status}): ${text2.slice(0, 500)}`);
     }
-    return { data: text ? JSON.parse(text) : null, next: this.nextPage(response.headers.get("link")) };
+    return { data: text2 ? JSON.parse(text2) : null, next: this.nextPage(response.headers.get("link")) };
   }
   async request(path, options = {}, allowNotFound = false) {
     return (await this.requestPage(path, options, allowNotFound)).data;
@@ -11427,8 +11645,8 @@ var GitHubClient = class {
       return null;
     }
     if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`GitHub asset download failed (${response.status}): ${text.slice(0, 500)}`);
+      const text2 = await response.text();
+      throw new Error(`GitHub asset download failed (${response.status}): ${text2.slice(0, 500)}`);
     }
     return new Uint8Array(await response.arrayBuffer());
   }
@@ -11449,8 +11667,8 @@ var GitHubClient = class {
     }
     const response = await fetch(url, { method: "POST", headers, body: content });
     if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`GitHub asset upload failed (${response.status}): ${text.slice(0, 500)}`);
+      const text2 = await response.text();
+      throw new Error(`GitHub asset upload failed (${response.status}): ${text2.slice(0, 500)}`);
     }
   }
 };
@@ -13322,6 +13540,430 @@ function buildWorkspaceReleasePlan(input2) {
   return provisional;
 }
 
+// src/interface-diff.ts
+var BUMP_FOR = { breaking: "major", feature: "minor", note: "patch" };
+function isRecord2(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+function properties(schema) {
+  const value = schema?.properties;
+  if (!isRecord2(value)) return {};
+  const result = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (isRecord2(item)) result[key] = item;
+  }
+  return result;
+}
+function requiredSet(schema) {
+  const value = schema?.required;
+  return new Set(Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+}
+function typeSet(schema) {
+  if (!schema) return void 0;
+  const types = /* @__PURE__ */ new Set();
+  const add = (value) => {
+    if (typeof value === "string") types.add(value);
+    else if (Array.isArray(value)) value.forEach((item) => typeof item === "string" && types.add(item));
+  };
+  add(schema.type);
+  for (const key of ["anyOf", "oneOf"]) {
+    const options = schema[key];
+    if (Array.isArray(options)) {
+      for (const option of options) {
+        if (!isRecord2(option)) continue;
+        const nested = typeSet(option);
+        if (!nested) return void 0;
+        nested.forEach((type) => types.add(type));
+      }
+    }
+  }
+  return types.size > 0 ? types : void 0;
+}
+function covers(wide, narrow) {
+  for (const type of narrow) {
+    if (wide.has(type)) continue;
+    if (type === "integer" && wide.has("number")) continue;
+    return false;
+  }
+  return true;
+}
+function describeTypes(types) {
+  return [...types].sort().join(" or ");
+}
+function enumValues(schema) {
+  const value = schema?.enum;
+  return Array.isArray(value) ? value : void 0;
+}
+function show(value) {
+  return typeof value === "string" ? `"${value}"` : JSON.stringify(value);
+}
+function sameWords(left, right) {
+  const clean = (value) => (value ?? "").replace(/\s+/g, " ").trim();
+  return clean(left) === clean(right);
+}
+function tokens(name) {
+  return new Set(name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((token) => token.length > 3 && token.endsWith("s") ? token.slice(0, -1) : token));
+}
+function overlap(left, right) {
+  if (left.size === 0 && right.size === 0) return 0;
+  let shared = 0;
+  for (const item of left) if (right.has(item)) shared++;
+  return shared / (/* @__PURE__ */ new Set([...left, ...right])).size;
+}
+function likelyRename(name, candidates, related) {
+  let best;
+  const own = tokens(name);
+  for (const candidate of candidates) {
+    const nameScore = overlap(own, tokens(candidate));
+    const score = related ? nameScore * 0.5 + related(candidate) * 0.5 : nameScore;
+    if (!best || score > best.score) best = { name: candidate, score };
+  }
+  return best && best.score >= 0.34 ? best.name : void 0;
+}
+function deref(schema, root) {
+  let current = schema;
+  for (let hops = 0; current && root && typeof current.$ref === "string" && hops < 8; hops++) {
+    const ref = current.$ref;
+    if (!ref.startsWith("#/")) return current;
+    let target = root;
+    for (const part of ref.slice(2).split("/")) {
+      const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
+      target = isRecord2(target) ? target[key] : void 0;
+    }
+    if (!isRecord2(target)) return current;
+    const { $ref: _ref, ...siblings } = current;
+    current = { ...target, ...siblings };
+  }
+  return current;
+}
+function push(context, change) {
+  context.changes.push({ kind: context.kind, subject: context.subject, ...change });
+}
+function fieldLabel(direction, path) {
+  return direction === "input" ? `Input "${path}"` : `Result field "${path}"`;
+}
+function join2(base, key) {
+  return base ? `${base}.${key}` : key;
+}
+function compareSchema(context, rawBefore, rawAfter, direction, base, depth) {
+  const before = deref(rawBefore, context.roots?.before);
+  const after = deref(rawAfter, context.roots?.after);
+  if (depth > 8 || !before || !after) return;
+  const label = base ? fieldLabel(direction, base) : direction === "input" ? "The input" : "The result";
+  const beforeTypes = typeSet(before);
+  const afterTypes = typeSet(after);
+  if (beforeTypes && afterTypes && describeTypes(beforeTypes) !== describeTypes(afterTypes)) {
+    const widened = covers(afterTypes, beforeTypes);
+    const narrowed = covers(beforeTypes, afterTypes);
+    if (direction === "input") {
+      push(context, widened ? { severity: "feature", code: "input-type-widened", path: base, what: `${label} now also accepts ${describeTypes(afterTypes)} (was ${describeTypes(beforeTypes)}).`, impact: "Existing calls keep working." } : { severity: "breaking", code: "input-type-changed", path: base, what: `${label} changed from ${describeTypes(beforeTypes)} to ${describeTypes(afterTypes)}.`, impact: "Calls that send the old kind of value will be rejected or misread." });
+    } else {
+      push(context, narrowed ? { severity: "note", code: "output-type-narrowed", path: base, what: `${label} now only returns ${describeTypes(afterTypes)} (was ${describeTypes(beforeTypes)}).`, impact: "Code reading this value keeps working." } : { severity: "breaking", code: "output-type-changed", path: base, what: `${label} changed from ${describeTypes(beforeTypes)} to ${describeTypes(afterTypes)}.`, impact: "Agents and code that read this value may misread it." });
+    }
+  }
+  const beforeEnum = enumValues(before);
+  const afterEnum = enumValues(after);
+  if (beforeEnum && afterEnum) {
+    const removed = beforeEnum.filter((value) => !afterEnum.some((item) => JSON.stringify(item) === JSON.stringify(value)));
+    const added = afterEnum.filter((value) => !beforeEnum.some((item) => JSON.stringify(item) === JSON.stringify(value)));
+    if (removed.length > 0) {
+      push(context, direction === "input" ? { severity: "breaking", code: "input-choice-removed", path: base, what: `${label} no longer accepts ${removed.map(show).join(", ")}.`, impact: "Calls that send those values will be rejected." } : { severity: "note", code: "output-choice-removed", path: base, what: `${label} no longer returns ${removed.map(show).join(", ")}.`, impact: "Code that handled those values keeps working." });
+    }
+    if (added.length > 0) {
+      push(context, direction === "input" ? { severity: "feature", code: "input-choice-added", path: base, what: `${label} now also accepts ${added.map(show).join(", ")}.`, impact: "Existing calls keep working." } : { severity: "breaking", code: "output-choice-added", path: base, what: `${label} can now return ${added.map(show).join(", ")}.`, impact: "Code that only expects the old values may not handle the new ones." });
+    }
+  } else if (beforeEnum && !afterEnum && direction === "output") {
+    push(context, { severity: "breaking", code: "output-choices-opened", path: base, what: `${label} is no longer limited to a fixed list of values.`, impact: "Code that only expects the old values may not handle new ones." });
+  } else if (!beforeEnum && afterEnum && direction === "input") {
+    push(context, { severity: "breaking", code: "input-choices-restricted", path: base, what: `${label} now only accepts ${afterEnum.map(show).join(", ")}.`, impact: "Calls that send any other value will be rejected." });
+  }
+  if (direction === "input" && before.default !== void 0 && JSON.stringify(before.default) !== JSON.stringify(after.default)) {
+    push(context, { severity: "note", code: "input-default-changed", path: base, what: `${label} default changed from ${show(before.default)} to ${after.default === void 0 ? "no default" : show(after.default)}.`, impact: "Calls that leave this out will behave differently." });
+  }
+  if (base && !sameWords(before.description, after.description)) {
+    push(context, { severity: "note", code: `${direction}-description-changed`, path: base, what: `${label} has a new description.`, impact: "Models read descriptions to decide what to send, so this can change their calls." });
+  }
+  const beforeProps = properties(before);
+  const afterProps = properties(after);
+  const beforeRequired = requiredSet(before);
+  const afterRequired = requiredSet(after);
+  const removedKeys = Object.keys(beforeProps).filter((key) => !(key in afterProps));
+  const addedKeys = Object.keys(afterProps).filter((key) => !(key in beforeProps));
+  for (const key of removedKeys) {
+    const path = join2(base, key);
+    const rename = likelyRename(key, addedKeys);
+    const hint = rename ? `It looks like it was renamed to "${join2(base, rename)}".` : void 0;
+    if (direction === "input") {
+      push(context, {
+        severity: "breaking",
+        code: "input-removed",
+        path,
+        what: `${fieldLabel("input", path)} was removed.`,
+        impact: beforeRequired.has(key) ? "Every call written for the old version sends it, so those calls will be rejected or the value will be ignored." : "Calls that send it will be rejected, or the value will be silently ignored.",
+        ...hint ? { hint } : {}
+      });
+    } else {
+      push(context, { severity: "breaking", code: "output-removed", path, what: `${fieldLabel("output", path)} was removed.`, impact: "Agents and code that read it will get nothing.", ...hint ? { hint } : {} });
+    }
+  }
+  for (const key of addedKeys) {
+    const path = join2(base, key);
+    if (direction === "input") {
+      push(context, afterRequired.has(key) ? { severity: "breaking", code: "input-required-added", path, what: `New required input "${path}".`, impact: "Calls written for the old version don't send it, so they will be rejected." } : { severity: "feature", code: "input-optional-added", path, what: `New optional input "${path}".`, impact: "Existing calls keep working." });
+    } else {
+      push(context, { severity: "feature", code: "output-added", path, what: `New result field "${path}".`, impact: "Existing readers keep working." });
+    }
+  }
+  for (const key of Object.keys(beforeProps).filter((item) => item in afterProps)) {
+    const path = join2(base, key);
+    const wasRequired = beforeRequired.has(key);
+    const isRequired = afterRequired.has(key);
+    if (direction === "input" && !wasRequired && isRequired) {
+      push(context, { severity: "breaking", code: "input-now-required", path, what: `${fieldLabel("input", path)} is now required.`, impact: "Calls that leave it out will be rejected." });
+    } else if (direction === "input" && wasRequired && !isRequired) {
+      push(context, { severity: "feature", code: "input-now-optional", path, what: `${fieldLabel("input", path)} is now optional.`, impact: "Existing calls keep working." });
+    } else if (direction === "output" && wasRequired && !isRequired) {
+      push(context, { severity: "breaking", code: "output-now-optional", path, what: `${fieldLabel("output", path)} may now be missing.`, impact: "Agents and code that expect it will sometimes get nothing." });
+    }
+    compareSchema(context, beforeProps[key], afterProps[key], direction, path, depth + 1);
+  }
+  if (isRecord2(before.items) && isRecord2(after.items)) {
+    compareSchema(context, before.items, after.items, direction, `${base || (direction === "input" ? "input" : "result")}[]`, depth + 1);
+  }
+  if (direction === "input" && before.additionalProperties !== false && after.additionalProperties === false && base === "") {
+    push(context, { severity: "note", code: "input-closed", path: base, what: "The tool now rejects inputs it does not recognize.", impact: "Calls that send extra fields will be rejected instead of having them ignored." });
+  }
+}
+function annotation(tool, key) {
+  return tool.annotations?.[key];
+}
+function compareTool(changes, before, after) {
+  const inputBefore = before.inputSchema ?? { type: "object" };
+  const inputAfter = after.inputSchema ?? { type: "object" };
+  const context = { changes, kind: "tool", subject: before.name, roots: { before: inputBefore, after: inputAfter } };
+  compareSchema(context, inputBefore, inputAfter, "input", "", 0);
+  if (before.outputSchema && !after.outputSchema) {
+    push(context, { severity: "breaking", code: "output-schema-removed", what: "The tool no longer promises a structured result.", impact: "Agents and code that read its structured result may get nothing." });
+  } else if (!before.outputSchema && after.outputSchema) {
+    push(context, { severity: "feature", code: "output-schema-added", what: "The tool now returns a structured result.", impact: "Existing readers keep working." });
+  } else if (before.outputSchema && after.outputSchema) {
+    compareSchema({ ...context, roots: { before: before.outputSchema, after: after.outputSchema } }, before.outputSchema, after.outputSchema, "output", "", 0);
+  }
+  if (!sameWords(before.description, after.description)) {
+    push(context, { severity: "note", code: "tool-description-changed", what: "The tool has a new description.", impact: "Models choose tools by reading descriptions, so this can change when and how agents use it." });
+  }
+  if (!sameWords(before.title, after.title)) {
+    push(context, { severity: "note", code: "tool-title-changed", what: `The display title changed from ${before.title ? `"${before.title}"` : "none"} to ${after.title ? `"${after.title}"` : "none"}.`, impact: "People see a different name in their app." });
+  }
+  if (annotation(before, "readOnlyHint") === true && annotation(after, "readOnlyHint") !== true) {
+    push(context, { severity: "breaking", code: "tool-no-longer-read-only", what: "The tool is no longer marked read-only.", impact: "It may now change data. Apps and people who allowed it to run automatically should approve it again." });
+  }
+  if (annotation(before, "destructiveHint") === false && annotation(after, "destructiveHint") !== false) {
+    push(context, { severity: "breaking", code: "tool-may-destroy", what: "The tool is no longer marked as safe from deleting or overwriting data.", impact: "Apps and people who allowed it to run automatically should approve it again." });
+  }
+  if (annotation(before, "openWorldHint") === false && annotation(after, "openWorldHint") === true) {
+    push(context, { severity: "note", code: "tool-reaches-outside", what: "The tool now reaches outside services.", impact: "Review whether that fits where agents use it." });
+  }
+}
+function compareArguments(context, before = [], after = []) {
+  const old = new Map(before.map((item) => [item.name, item]));
+  const next = new Map(after.map((item) => [item.name, item]));
+  const added = [...next.keys()].filter((name) => !old.has(name));
+  for (const [name, argument] of old) {
+    const current = next.get(name);
+    if (!current) {
+      const rename = likelyRename(name, added);
+      push(context, { severity: "breaking", code: "prompt-argument-removed", path: name, what: `Argument "${name}" was removed.`, impact: "Apps that fill it in will fail or have it ignored.", ...rename ? { hint: `It looks like it was renamed to "${rename}".` } : {} });
+    } else if (!argument.required && current.required) {
+      push(context, { severity: "breaking", code: "prompt-argument-now-required", path: name, what: `Argument "${name}" is now required.`, impact: "Apps that leave it out will fail." });
+    } else if (argument.required && !current.required) {
+      push(context, { severity: "feature", code: "prompt-argument-now-optional", path: name, what: `Argument "${name}" is now optional.`, impact: "Existing use keeps working." });
+    }
+  }
+  for (const name of added) {
+    push(context, next.get(name)?.required ? { severity: "breaking", code: "prompt-argument-required-added", path: name, what: `New required argument "${name}".`, impact: "Apps that don't fill it in will fail." } : { severity: "feature", code: "prompt-argument-added", path: name, what: `New optional argument "${name}".`, impact: "Existing use keeps working." });
+  }
+}
+function comparePrompt(changes, before, after) {
+  const context = { changes, kind: "prompt", subject: before.name };
+  compareArguments(context, before.arguments, after.arguments);
+  if (!sameWords(before.description, after.description)) {
+    push(context, { severity: "note", code: "prompt-description-changed", what: "The prompt has a new description.", impact: "People and agents picking prompts by description may choose differently." });
+  }
+}
+function compareResourceLike(changes, kind, before, after, subject) {
+  const context = { changes, kind, subject };
+  if ((before.mimeType ?? "") !== (after.mimeType ?? "")) {
+    push(context, { severity: "breaking", code: `${kind === "resource" ? "resource" : "template"}-type-changed`, what: `The content type changed from ${before.mimeType ?? "unspecified"} to ${after.mimeType ?? "unspecified"}.`, impact: "Agents and apps that read it may not understand the new format." });
+  }
+  if (!sameWords(before.description, after.description) || !sameWords(before.name, after.name) || !sameWords(before.title, after.title)) {
+    push(context, { severity: "note", code: `${kind === "resource" ? "resource" : "template"}-wording-changed`, what: "The name or description changed.", impact: "Agents choosing what to read by description may choose differently." });
+  }
+}
+function schemaKeys(tool) {
+  return new Set(Object.keys(properties(tool?.inputSchema)));
+}
+function diffInterfaces(before, after) {
+  const changes = [];
+  const oldTools = new Map(before.tools.map((tool) => [tool.name, tool]));
+  const newTools = new Map(after.tools.map((tool) => [tool.name, tool]));
+  const addedTools = [...newTools.keys()].filter((name) => !oldTools.has(name));
+  const removedToolCount = [...oldTools.keys()].filter((name) => !newTools.has(name)).length;
+  for (const [name, tool] of oldTools) {
+    const current = newTools.get(name);
+    if (current) {
+      compareTool(changes, tool, current);
+      continue;
+    }
+    const oldKeys = schemaKeys(tool);
+    const rename = likelyRename(name, addedTools, (candidate) => overlap(oldKeys, schemaKeys(newTools.get(candidate))));
+    const onlyCandidate = !rename && removedToolCount === 1 && addedTools.length === 1 ? addedTools[0] : void 0;
+    const hint = rename ? `It looks like it was renamed to "${rename}".` : onlyCandidate ? `It may have been replaced by "${onlyCandidate}".` : void 0;
+    changes.push({
+      severity: "breaking",
+      kind: "tool",
+      subject: name,
+      code: "tool-removed",
+      what: "The tool was removed.",
+      impact: 'Agents, saved prompts and scripts that call it will get "tool not found".',
+      ...hint ? { hint } : {}
+    });
+  }
+  for (const name of addedTools) {
+    changes.push({ severity: "feature", kind: "tool", subject: name, code: "tool-added", what: "New tool.", impact: "Agents can start using it. Nothing existing changes." });
+  }
+  const oldPrompts = new Map(before.prompts.map((prompt) => [prompt.name, prompt]));
+  const newPrompts = new Map(after.prompts.map((prompt) => [prompt.name, prompt]));
+  const addedPrompts = [...newPrompts.keys()].filter((name) => !oldPrompts.has(name));
+  for (const [name, prompt] of oldPrompts) {
+    const current = newPrompts.get(name);
+    if (current) {
+      comparePrompt(changes, prompt, current);
+      continue;
+    }
+    const rename = likelyRename(name, addedPrompts);
+    changes.push({ severity: "breaking", kind: "prompt", subject: name, code: "prompt-removed", what: "The prompt was removed.", impact: "Apps and people who use it will find it gone.", ...rename ? { hint: `It looks like it was renamed to "${rename}".` } : {} });
+  }
+  for (const name of addedPrompts) {
+    changes.push({ severity: "feature", kind: "prompt", subject: name, code: "prompt-added", what: "New prompt.", impact: "Nothing existing changes." });
+  }
+  const oldResources = new Map(before.resources.map((item) => [item.uri, item]));
+  const newResources = new Map(after.resources.map((item) => [item.uri, item]));
+  for (const [uri, resource] of oldResources) {
+    const current = newResources.get(uri);
+    if (current) compareResourceLike(changes, "resource", resource, current, uri);
+    else changes.push({ severity: "breaking", kind: "resource", subject: uri, code: "resource-removed", what: "The resource was removed.", impact: 'Agents that read it will get "not found".' });
+  }
+  for (const uri of newResources.keys()) {
+    if (!oldResources.has(uri)) changes.push({ severity: "feature", kind: "resource", subject: uri, code: "resource-added", what: "New resource.", impact: "Nothing existing changes." });
+  }
+  const oldTemplates = new Map(before.resourceTemplates.map((item) => [item.uriTemplate, item]));
+  const newTemplates = new Map(after.resourceTemplates.map((item) => [item.uriTemplate, item]));
+  for (const [uri, template] of oldTemplates) {
+    const current = newTemplates.get(uri);
+    if (current) compareResourceLike(changes, "resource template", template, current, uri);
+    else changes.push({ severity: "breaking", kind: "resource template", subject: uri, code: "template-removed", what: "The resource address pattern was removed.", impact: 'Agents that build addresses with it will get "not found".' });
+  }
+  for (const uri of newTemplates.keys()) {
+    if (!oldTemplates.has(uri)) changes.push({ severity: "feature", kind: "resource template", subject: uri, code: "template-added", what: "New resource address pattern.", impact: "Nothing existing changes." });
+  }
+  if (!sameWords(before.instructions, after.instructions)) {
+    changes.push({ severity: "note", kind: "server", subject: after.server?.name ?? before.server?.name ?? "server", code: "instructions-changed", what: "The server's instructions to agents changed.", impact: "Agents follow these instructions, so their behavior with this server can change." });
+  }
+  const rank = { breaking: 0, feature: 1, note: 2 };
+  changes.sort((a, b) => rank[a.severity] - rank[b.severity] || a.kind.localeCompare(b.kind) || a.subject.localeCompare(b.subject) || (a.path ?? "").localeCompare(b.path ?? ""));
+  const counts = { breaking: 0, feature: 0, note: 0 };
+  for (const change of changes) counts[change.severity]++;
+  return { changes, counts, requiredBump: highestBump(changes.map((change) => BUMP_FOR[change.severity])) };
+}
+
+// src/interface-report.ts
+function subjectLabel(change) {
+  switch (change.kind) {
+    case "tool":
+      return `Tool "${change.subject}"`;
+    case "prompt":
+      return `Prompt "${change.subject}"`;
+    case "resource":
+      return `Resource ${change.subject}`;
+    case "resource template":
+      return `Resource pattern ${change.subject}`;
+    default:
+      return "Server";
+  }
+}
+function changeSentence(change) {
+  return [`${subjectLabel(change)}: ${change.what}`, change.impact, change.hint].filter(Boolean).join(" ");
+}
+
+// src/interface-release.ts
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+function summary(diff, since) {
+  if (diff.counts.breaking > 0) {
+    return `${plural(diff.counts.breaking, "change")} to what agents see will break agents, saved prompts and scripts built for ${since}.`;
+  }
+  if (diff.counts.feature > 0) {
+    return `Agents can use ${plural(diff.counts.feature, "new thing")}. Everything that worked with ${since} keeps working.`;
+  }
+  return `The wording agents read changed in ${plural(diff.counts.note, "place")}. Models choose tools by this wording, so check that agents still behave as expected.`;
+}
+function kindFor(diff) {
+  if (diff.counts.breaking > 0) return "breaking";
+  if (diff.counts.feature > 0) return "feature";
+  return "other";
+}
+function interfaceReleaseChange(input2) {
+  if (!input2.before || !input2.after) return void 0;
+  const diff = diffInterfaces(input2.before, input2.after);
+  if (diff.changes.length === 0 || diff.requiredBump === "none") return void 0;
+  const outcome = summary(diff, input2.since);
+  const breaking = diff.changes.filter((change) => change.severity === "breaking");
+  const items = diff.changes.map((change) => `- ${changeSentence(change)}`).join("\n");
+  return {
+    title: `Agent interface changes since ${input2.since}`,
+    description: outcome,
+    source: "commit",
+    labels: [],
+    files: [input2.file],
+    kind: kindFor(diff),
+    breaking: breaking.length > 0,
+    skipped: false,
+    forcedBump: diff.requiredBump,
+    customerSummary: outcome,
+    customerCommunication: {
+      headline: `Changes for agents since ${input2.since}`,
+      outcome,
+      detail: items,
+      impact: breaking.length > 0 ? "changed" : diff.counts.feature > 0 ? "new" : "improved"
+    },
+    // One list item per break (the renderer adds the first "- "), so "Action required" and the
+    // migration guide list exactly what to fix.
+    ...breaking.length > 0 ? { migration: breaking.map((change) => changeSentence(change)).join("\n- ") } : {},
+    readiness: []
+  };
+}
+async function interfaceReleaseChangeSince(options) {
+  if (!options.previousRef) return void 0;
+  const file = options.config.file.replace(/\\/g, "/").replace(/^\.\//, "");
+  const [beforeContent, afterContent] = await Promise.all([options.read(file, options.previousRef), options.read(file, options.currentRef)]);
+  if (beforeContent === null || afterContent === null) return void 0;
+  let before;
+  try {
+    before = parseInterfaceDocument(beforeContent, `${file} at ${options.previousRef}`, options.config.ignore);
+  } catch (error2) {
+    options.warn?.(`Skipped the agent interface comparison: ${error2 instanceof Error ? error2.message : String(error2)}`);
+    return void 0;
+  }
+  return interfaceReleaseChange({
+    before,
+    after: parseInterfaceDocument(afterContent, file, options.config.ignore),
+    file,
+    since: options.previousRef
+  });
+}
+
 // src/health.ts
 function versionFromReleaseTag(tag, tagPrefix) {
   const direct = tag.startsWith(tagPrefix) ? tag.slice(tagPrefix.length) : tag;
@@ -13862,25 +14504,25 @@ function summarizeReleaseTransaction(state) {
   };
 }
 function releaseTransactionSummaryMarkdown(state) {
-  const summary = summarizeReleaseTransaction(state);
+  const summary2 = summarizeReleaseTransaction(state);
   return [
     "### SemVerge transaction",
-    `- ID: \`${summary.id}\``,
-    `- Version: \`${summary.version}\``,
-    `- Source commit: \`${summary.sourceCommit}\``,
-    `- State: **${summary.phase}**`,
-    `- Packages published: **${summary.publishedPackages}**`,
-    `- Publishing targets: **${summary.publishingTargets.length > 0 ? summary.publishingTargets.join(", ") : "none"}**`,
-    `- OCI images published: **${summary.publishedOciImages}**`,
-    `- npm provenance requested: **${summary.npmProvenance ? "yes" : "no"}**`,
-    `- Uploaded assets recorded: **${summary.uploadedAssets}**`,
-    `- Artifact SHA-256 digests recorded: **${Object.keys(summary.artifactDigests).length}**`,
-    ...Object.entries(summary.artifactDigests).sort(([left], [right]) => left.localeCompare(right)).map(([path, digest]) => "- Artifact `" + path + "`: `" + digest + "`"),
-    `- OCI digests recorded: **${Object.keys(summary.ociDigests).length}**`,
-    ...Object.entries(summary.ociDigests).sort(([left], [right]) => left.localeCompare(right)).map(([image, digest]) => "- OCI image `" + image + "`: `" + digest + "`"),
-    `- Recorded side effects: **${summary.recordedEvents}**`,
-    ...summary.failure ? [`- Recorded failure: ${summary.failure}`] : [],
-    `- Safe next action: ${summary.safeNextAction}`
+    `- ID: \`${summary2.id}\``,
+    `- Version: \`${summary2.version}\``,
+    `- Source commit: \`${summary2.sourceCommit}\``,
+    `- State: **${summary2.phase}**`,
+    `- Packages published: **${summary2.publishedPackages}**`,
+    `- Publishing targets: **${summary2.publishingTargets.length > 0 ? summary2.publishingTargets.join(", ") : "none"}**`,
+    `- OCI images published: **${summary2.publishedOciImages}**`,
+    `- npm provenance requested: **${summary2.npmProvenance ? "yes" : "no"}**`,
+    `- Uploaded assets recorded: **${summary2.uploadedAssets}**`,
+    `- Artifact SHA-256 digests recorded: **${Object.keys(summary2.artifactDigests).length}**`,
+    ...Object.entries(summary2.artifactDigests).sort(([left], [right]) => left.localeCompare(right)).map(([path, digest]) => "- Artifact `" + path + "`: `" + digest + "`"),
+    `- OCI digests recorded: **${Object.keys(summary2.ociDigests).length}**`,
+    ...Object.entries(summary2.ociDigests).sort(([left], [right]) => left.localeCompare(right)).map(([image, digest]) => "- OCI image `" + image + "`: `" + digest + "`"),
+    `- Recorded side effects: **${summary2.recordedEvents}**`,
+    ...summary2.failure ? [`- Recorded failure: ${summary2.failure}`] : [],
+    `- Safe next action: ${summary2.safeNextAction}`
   ].join("\n");
 }
 
@@ -13902,7 +14544,7 @@ var AiProviderError = class extends Error {
   }
   kind;
 };
-function isRecord(value) {
+function isRecord3(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 function configurationError(message) {
@@ -14004,7 +14646,7 @@ function redactAiText(value, maxLength = MAX_AI_TEXT_LENGTH) {
   return redacted.trim().slice(0, maxLength);
 }
 function assertContext(context) {
-  if (!isRecord(context) || !exactKeys(context, ["categories"], ["title", "body", "labels", "files", "conventional", "explicitMetadata"])) {
+  if (!isRecord3(context) || !exactKeys(context, ["categories"], ["title", "body", "labels", "files", "conventional", "explicitMetadata"])) {
     throw configurationError("AI request context contains unsupported fields.");
   }
   if (!Array.isArray(context.categories) || context.categories.length === 0 || context.categories.length > 12 || context.categories.some((item) => typeof item !== "string" || !item.trim() || item.length > MAX_AI_FEATURE_LENGTH)) {
@@ -14019,14 +14661,14 @@ function assertContext(context) {
     throw configurationError("AI request context files must be a bounded list of safe paths.");
   }
   if (context.conventional !== void 0) {
-    if (!isRecord(context.conventional) || !exactKeys(context.conventional, ["kind", "description", "breaking"], ["scope"]) || !releaseKind(context.conventional.kind) || typeof context.conventional.breaking !== "boolean") {
+    if (!isRecord3(context.conventional) || !exactKeys(context.conventional, ["kind", "description", "breaking"], ["scope"]) || !releaseKind(context.conventional.kind) || typeof context.conventional.breaking !== "boolean") {
       throw configurationError("AI request context conventional metadata is invalid.");
     }
     boundedText(context.conventional.description, "context.conventional.description");
     if (context.conventional.scope !== void 0) boundedText(context.conventional.scope, "context.conventional.scope", MAX_AI_FEATURE_LENGTH);
   }
   if (context.explicitMetadata !== void 0) {
-    if (!isRecord(context.explicitMetadata) || Object.keys(context.explicitMetadata).some((key) => !["type", "customer", "headline", "outcome", "detail", "impact", "action", "audience", "migration", "internal", "announcement", "breaking", "skip", "readiness"].includes(key))) {
+    if (!isRecord3(context.explicitMetadata) || Object.keys(context.explicitMetadata).some((key) => !["type", "customer", "headline", "outcome", "detail", "impact", "action", "audience", "migration", "internal", "announcement", "breaking", "skip", "readiness"].includes(key))) {
       throw configurationError("AI request context explicit metadata contains unsupported fields.");
     }
     for (const [key, value] of Object.entries(context.explicitMetadata)) {
@@ -14043,11 +14685,11 @@ function assertContext(context) {
   }
 }
 function assertAiInputEnvelope(value) {
-  if (!isRecord(value) || !exactKeys(value, ["schemaVersion", "feature", "release"], ["context"]) || value.schemaVersion !== 1) {
+  if (!isRecord3(value) || !exactKeys(value, ["schemaVersion", "feature", "release"], ["context"]) || value.schemaVersion !== 1) {
     throw configurationError("AI input must be a schemaVersion 1 release-facts envelope.");
   }
   requiredText(value.feature, "feature", MAX_AI_FEATURE_LENGTH);
-  if (!isRecord(value.release) || !exactKeys(value.release, ["version", "previousVersion", "bump", "channel", "changes"], ["promotion", "migrationRequired"])) {
+  if (!isRecord3(value.release) || !exactKeys(value.release, ["version", "previousVersion", "bump", "channel", "changes"], ["promotion", "migrationRequired"])) {
     throw configurationError("AI input release facts contain unsupported fields.");
   }
   requiredText(value.release.version, "release.version", MAX_AI_TEXT_LENGTH);
@@ -14066,7 +14708,7 @@ function assertAiInputEnvelope(value) {
     throw configurationError(`AI input release.changes must contain at most ${MAX_AI_CHANGE_COUNT} items.`);
   }
   for (const [index, change] of value.release.changes.entries()) {
-    if (!isRecord(change) || !exactKeys(change, ["kind", "title", "summary", "breaking"], ["id", "customerFacing", "impact", "migrationRequired", "migration"]) || !releaseKind(change.kind) || typeof change.breaking !== "boolean") {
+    if (!isRecord3(change) || !exactKeys(change, ["kind", "title", "summary", "breaking"], ["id", "customerFacing", "impact", "migrationRequired", "migration"]) || !releaseKind(change.kind) || typeof change.breaking !== "boolean") {
       throw configurationError(`AI input release.changes[${index}] is not a supported release fact.`);
     }
     if (change.id !== void 0) requiredText(change.id, `release.changes[${index}].id`, MAX_AI_TEXT_LENGTH);
@@ -14133,7 +14775,7 @@ function createAiInputEnvelope(feature, facts, context) {
   return envelope;
 }
 function validateJsonRequest(request) {
-  if (!isRecord(request)) {
+  if (!isRecord3(request)) {
     throw configurationError("AI request must be an object.");
   }
   const feature = requiredText(request.feature, "feature", MAX_AI_FEATURE_LENGTH);
@@ -14142,7 +14784,7 @@ function validateJsonRequest(request) {
     throw configurationError("AI request feature must match the input envelope feature.");
   }
   requiredText(request.instructions, "instructions", MAX_AI_TEXT_LENGTH);
-  if (!isRecord(request.schema) || !/^[A-Za-z0-9_-]{1,64}$/.test(request.schema.name) || !isRecord(request.schema.schema)) {
+  if (!isRecord3(request.schema) || !/^[A-Za-z0-9_-]{1,64}$/.test(request.schema.name) || !isRecord3(request.schema.schema)) {
     throw configurationError("AI request schema must have a safe name and an object schema.");
   }
 }
@@ -14152,24 +14794,24 @@ function assertRequestSize(body) {
   }
 }
 function providerErrorDetail(value) {
-  if (!isRecord(value) || !isRecord(value.error) || typeof value.error.message !== "string") {
+  if (!isRecord3(value) || !isRecord3(value.error) || typeof value.error.message !== "string") {
     return "The provider returned an error.";
   }
   return redactAiText(value.error.message.replace(/\s+/g, " "), 240) || "The provider returned an error.";
 }
-function parsePayload(text) {
+function parsePayload(text2) {
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
     return void 0;
   }
 }
 function responseContent(payload, feature) {
-  if (!isRecord(payload) || !Array.isArray(payload.choices)) {
+  if (!isRecord3(payload) || !Array.isArray(payload.choices)) {
     throw new AiProviderError(`OpenAI returned no JSON content for feature "${feature}".`, "malformed-output");
   }
   const choice = payload.choices[0];
-  const message = isRecord(choice) && isRecord(choice.message) ? choice.message : void 0;
+  const message = isRecord3(choice) && isRecord3(choice.message) ? choice.message : void 0;
   if (message && typeof message.refusal === "string" && message.refusal.trim()) {
     throw new AiProviderError(`OpenAI refused the optional AI feature "${feature}".`, "provider");
   }
@@ -14180,7 +14822,7 @@ function responseContent(payload, feature) {
     return message.content;
   }
   if (Array.isArray(message.content)) {
-    const content = message.content.flatMap((part) => isRecord(part) && typeof part.text === "string" ? [part.text] : []).join("").trim();
+    const content = message.content.flatMap((part) => isRecord3(part) && typeof part.text === "string" ? [part.text] : []).join("").trim();
     if (content) {
       return content;
     }
@@ -14191,7 +14833,7 @@ function sameJsonValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 function schemaTypeMatches(value, type) {
-  if (type === "object") return isRecord(value);
+  if (type === "object") return isRecord3(value);
   if (type === "array") return Array.isArray(value);
   if (type === "null") return value === null;
   if (type === "integer") return typeof value === "number" && Number.isInteger(value);
@@ -14226,20 +14868,20 @@ function matchesAiJsonSchema(value, schema) {
     return false;
   }
   if (Array.isArray(value)) {
-    if (isRecord(schema.items) && !value.every((item) => matchesAiJsonSchema(item, schema.items))) {
+    if (isRecord3(schema.items) && !value.every((item) => matchesAiJsonSchema(item, schema.items))) {
       return false;
     }
     return true;
   }
-  if (isRecord(value)) {
-    const properties = isRecord(schema.properties) ? schema.properties : {};
+  if (isRecord3(value)) {
+    const properties2 = isRecord3(schema.properties) ? schema.properties : {};
     if (Array.isArray(schema.required) && schema.required.some((key) => typeof key !== "string" || !(key in value))) {
       return false;
     }
-    if (schema.additionalProperties === false && Object.keys(value).some((key) => !(key in properties))) {
+    if (schema.additionalProperties === false && Object.keys(value).some((key) => !(key in properties2))) {
       return false;
     }
-    return Object.entries(properties).every(([key, propertySchema]) => !(key in value) || isRecord(propertySchema) && matchesAiJsonSchema(value[key], propertySchema));
+    return Object.entries(properties2).every(([key, propertySchema]) => !(key in value) || isRecord3(propertySchema) && matchesAiJsonSchema(value[key], propertySchema));
   }
   return true;
 }
@@ -14339,7 +14981,7 @@ var OpenAiProvider = class {
       }
     });
     assertRequestSize(body);
-    const { response, text } = await runWithTimeout(async (signal) => {
+    const { response, text: text2 } = await runWithTimeout(async (signal) => {
       const response2 = await this.fetchImpl(this.endpoint, {
         method: "POST",
         headers: {
@@ -14351,7 +14993,7 @@ var OpenAiProvider = class {
       });
       return { response: response2, text: await response2.text() };
     }, this.timeoutMs, options.signal);
-    const payload = parsePayload(text);
+    const payload = parsePayload(text2);
     if (!response.ok) {
       throw new AiProviderError(`OpenAI request failed with HTTP ${response.status}: ${providerErrorDetail(payload)}`, "provider");
     }
@@ -15168,6 +15810,18 @@ async function prepareRelease(client, head, config, branch, defaultBranch, reque
     channel = selectedChannel(config, changes, branch, requestedChannel) ?? channel;
     effectiveConfig = withChannelPolicy(config, channel.name);
   }
+  const interfaceConfigPath = input("config") || ".semverge.yml";
+  const interfaceChange = await interfaceReleaseChangeSince({
+    config: agentInterfaceConfigFromContent(await client.getFile(interfaceConfigPath, head) ?? void 0, interfaceConfigPath),
+    previousRef: await latestReleaseTag(client, effectiveConfig),
+    currentRef: head,
+    read: (path, ref) => client.getFile(path, ref),
+    warn: (message) => log(message)
+  });
+  if (interfaceChange) {
+    log(`What agents see changed since the last release: ${interfaceChange.customerSummary}`);
+    changes = [...changes, interfaceChange];
+  }
   const channelBranch = channel?.policy.branch?.replace(/^refs\/heads\//, "");
   if (!channelBranchAllowed(branch, defaultBranch, channelBranch)) {
     log(`Ignoring push to ${branch}; ${channel ? `${channel.name} channel requires ${channelBranch ?? defaultBranch}` : `release preparation runs on ${defaultBranch}`}.`);
@@ -15258,11 +15912,12 @@ async function prepareRelease(client, head, config, branch, defaultBranch, reque
   log(`${existing ? "Updated" : "Created"} release PR: ${releasePr.html_url}`);
 }
 function isSemVergeReleasePullRequest(pr, config) {
+  const branch = (value) => value.replace(/^refs\/heads\//, "");
   const releaseBranches = /* @__PURE__ */ new Set([
-    config.release.branch,
-    ...Object.values(config.release.channels).flatMap((policy) => policy.releaseBranch ? [policy.releaseBranch.replace(/^refs\/heads\//, "")] : [])
+    branch(config.release.branch),
+    ...Object.values(config.release.channels).flatMap((policy) => policy.releaseBranch ? [branch(policy.releaseBranch)] : [])
   ]);
-  return (releaseBranches.has(pr.head.ref) || pr.head.ref.startsWith("semverge/")) && /release/i.test(pr.title);
+  return releaseBranches.has(pr.head.ref) && /release/i.test(pr.title);
 }
 function independentTagName(config, packageItem) {
   const safeName = packageItem.name.replace(/^@/, "").replace(/[\\/]/g, "-");
@@ -15696,23 +16351,23 @@ async function run() {
     return;
   }
   const repositoryInfo = await client.repositoryInfo();
-  const push = event;
+  const push2 = event;
   const expectedRef = `refs/heads/${repositoryInfo.default_branch}`;
   const channelRefs = Object.values(config.release.channels).flatMap((policy) => policy.branch ? [`refs/heads/${policy.branch.replace(/^refs\/heads\//, "")}`] : []);
   const allowedRefs = /* @__PURE__ */ new Set([expectedRef, ...channelRefs]);
-  if (push.ref && !allowedRefs.has(push.ref)) {
-    log(`Ignoring push to ${push.ref}; release preparation runs on ${expectedRef}.`);
+  if (push2.ref && !allowedRefs.has(push2.ref)) {
+    log(`Ignoring push to ${push2.ref}; release preparation runs on ${expectedRef}.`);
     return;
   }
-  if (push.after) {
-    const mergedPullRequests = await client.commitPullRequests(push.after);
+  if (push2.after) {
+    const mergedPullRequests = await client.commitPullRequests(push2.after);
     if (mergedPullRequests.some((pullRequest) => pullRequest.merged_at && isSemVergeReleasePullRequest(pullRequest, config))) {
       log("Ignoring push for a merged SemVerge release PR; the closed-pull-request event owns publication.");
       return;
     }
   }
-  const branch = (push.ref ?? process.env.GITHUB_REF_NAME ?? expectedRef.replace(/^refs\/heads\//, "")).replace(/^refs\/heads\//, "");
-  await prepareRelease(client, push.after || process.env.GITHUB_SHA || "", config, branch, repositoryInfo.default_branch, requestedChannel);
+  const branch = (push2.ref ?? process.env.GITHUB_REF_NAME ?? expectedRef.replace(/^refs\/heads\//, "")).replace(/^refs\/heads\//, "");
+  await prepareRelease(client, push2.after || process.env.GITHUB_SHA || "", config, branch, repositoryInfo.default_branch, requestedChannel);
 }
 if (process.env.NODE_ENV !== "test") {
   run().catch((error2) => {
@@ -15725,6 +16380,7 @@ if (process.env.NODE_ENV !== "test") {
 0 && (module.exports = {
   channelBranchAllowed,
   channelFromBranch,
+  isSemVergeReleasePullRequest,
   run
 });
 //# sourceMappingURL=index.cjs.map
