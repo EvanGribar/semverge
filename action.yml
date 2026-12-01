@@ -31,7 +31,11 @@ inputs:
     required: false
 outputs:
   version:
-    description: The version calculated or published by SemVerge.
+    description: The version calculated or published by SemVerge. On an open pull request, the next release version once it merges.
+  bump:
+    description: On an open pull request, the version bump the pull request causes on its own (none, patch, minor or major).
+  change-type:
+    description: On an open pull request, the change type SemVerge read from its title, labels or semverge block.
   release-pr:
     description: URL of the maintained release pull request, when one is created.
   release-url:

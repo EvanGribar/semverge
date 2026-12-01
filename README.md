@@ -80,6 +80,28 @@ The default repository needs no configuration. SemVerge also understands product
 | `ship:stable` | Explicitly promote the current prerelease to stable |
 
 
+## Release check on pull requests
+
+Run the Action on open pull requests to see, before merge, what each one does to the next release. The check writes the change type, the version bump, the next version and the exact changelog and customer-notes lines to the job summary and to an annotation on the pull request. It fails when the pull request states no change type, so an unlabeled change cannot slip into a release unplanned.
+
+```yaml
+name: Release check
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: EvanGribar/semverge@v0
+```
+
+It needs only read permissions, so it is safe on pull requests from forks. A pull request states its type with a conventional title (`feat:`, `fix:`, `docs:` and so on), a `ship:` label, or `type` in a `<!-- semverge -->` block.
+
+
 ## Local CLI (source checkout only)
 
 **The CLI is not published to npm.** The supported installation for consumers is the GitHub Action above. For local CLI development, clone and build the source:

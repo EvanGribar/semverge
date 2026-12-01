@@ -15,6 +15,7 @@ import { compareVersions, parseVersion } from "./semver.js";
 import { assertNpmProvenanceEnvironment, npmPublishCommand, npmVersionExists } from "./npm.js";
 import { ociImageVersionDigest, ociImageVersionExists, parseOciImageRepository, publishConfigForEcosystem, publisherName, registryVersionExists, renderOciPublishCommand } from "./registries.js";
 import { assertWorkspaceAtCommit } from "./workspace-integrity.js";
+import { evaluatePullRequestReleaseCheck, pullRequestReleaseCheckAnnotation, pullRequestReleaseCheckMarkdown } from "./pr-check.js";
 import { advanceReleaseTransaction, createReleaseTransaction, mergeReleaseTransactions, parseReleaseTransactionBody, recordReleaseTransactionEvent, releaseTransactionBody, updateReleaseTransactionBody, type ReleaseTransaction } from "./transaction.js";
 import { createPluginRegistryFromConfig, runTransactionOwnedPluginHook, type ReleasePluginPackage } from "./plugin-sdk.js";
 import { buildAiReleaseNotesPreview, type AiReleaseNotesPreview } from "./release-assistance.js";
@@ -1145,6 +1146,53 @@ async function publishRelease(client: GitHubClient, pr: GitHubPullRequest, confi
   log("Published all transactional release drafts.");
 }
 
+const PULL_REQUEST_CHECK_ACTIONS = new Set(["opened", "synchronize", "reopened", "edited", "labeled", "unlabeled", "ready_for_review"]);
+
+function annotationText(value: string): string {
+  return value.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+}
+
+// Runs on open pull requests with a read-only token. It reads the base branch's latest
+// release tag and pending changes, never runs configured commands, and never writes to GitHub.
+async function checkPullRequest(client: GitHubClient, pr: GitHubPullRequest, config: SemVergeConfig): Promise<void> {
+  if (isSemVergeReleasePullRequest(pr, config)) {
+    log(`#${pr.number} is the SemVerge release pull request; the release check does not apply.`);
+    return;
+  }
+  const tag = await latestReleaseTag(client, config);
+  const currentVersion = tag ? (tag.startsWith(config.release.tagPrefix) ? tag.slice(config.release.tagPrefix.length) : tag) : null;
+  let pendingChanges: Awaited<ReturnType<typeof changesSinceTag>> | undefined;
+  try {
+    pendingChanges = (await changesSinceTag(client, pr.base.sha, tag)).filter((change) => change.number !== pr.number);
+  } catch (error) {
+    log(`Could not read changes pending on the base branch; the next version counts this pull request only. ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const check = evaluatePullRequestReleaseCheck({
+    title: pr.title,
+    body: pr.body,
+    labels: pr.labels.map((label) => label.name),
+    number: pr.number,
+    url: pr.html_url,
+    currentVersion,
+    ...(pendingChanges ? { pendingChanges } : {}),
+    config
+  });
+  const markdown = pullRequestReleaseCheckMarkdown(check, pr.number);
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) {
+    appendFileSync(summaryFile, `${markdown}\n`);
+  }
+  log(markdown);
+  setOutput("change-type", check.changeType ?? "");
+  setOutput("bump", check.bump);
+  setOutput("version", check.nextVersion ?? check.currentVersion ?? "");
+  const level = check.status === "pass" ? "notice" : "error";
+  process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}\n`);
+  if (check.status === "fail") {
+    throw new Error(check.message);
+  }
+}
+
 export async function run(): Promise<void> {
   const token = input("github-token") || process.env.GITHUB_TOKEN || "";
   const repository = process.env.GITHUB_REPOSITORY;
@@ -1172,6 +1220,10 @@ export async function run(): Promise<void> {
     await publishRelease(client, event.pull_request, config);
     return;
   }
+  if (eventName === "pull_request" && "pull_request" in event && event.pull_request && PULL_REQUEST_CHECK_ACTIONS.has(event.action ?? "")) {
+    await checkPullRequest(client, event.pull_request, config);
+    return;
+  }
   if (eventName === "schedule" || eventName === "workflow_dispatch") {
     if (requestedChannel) {
       const repositoryInfo = await client.repositoryInfo();
@@ -1188,7 +1240,7 @@ export async function run(): Promise<void> {
     return;
   }
   if (eventName !== "push") {
-    log(`Ignoring event ${eventName || "unknown"}; SemVerge runs on pushes, merged pull requests, and published releases.`);
+    log(`Ignoring event ${eventName || "unknown"}; SemVerge runs on pushes, pull requests, and published releases.`);
     return;
   }
   const repositoryInfo = await client.repositoryInfo();

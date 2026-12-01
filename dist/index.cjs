@@ -9644,6 +9644,23 @@ function labelKind(labels) {
   }
   return void 0;
 }
+function declaredChangeTypeSource(input2) {
+  const metadata = parseSemVergeMetadata(input2.body ?? "");
+  const labels = normalizeLabels(input2.labels);
+  if (metadata.skip === true || labels.includes("ship:skip")) {
+    return "skip";
+  }
+  if (metadata.type) {
+    return "metadata";
+  }
+  if (labelKind(labels)) {
+    return "label";
+  }
+  if (parseTitle(input2.title).kind !== "other") {
+    return "title";
+  }
+  return void 0;
+}
 function bumpForKind(kind, breaking) {
   if (breaking || kind === "breaking") {
     return "major";
@@ -12108,6 +12125,21 @@ function actionRequired(changes) {
   }
   return changes.filter((change) => change.breaking || change.kind === "breaking").map((change) => `Review the changed behavior before upgrading: ${customerCommunication(change).outcome}`);
 }
+function changeNotesPreview(change) {
+  const breaking = change.breaking || change.kind === "breaking";
+  const changelogSection = breaking ? "Breaking Changes" : change.kind === "feature" ? "Features" : change.kind === "fix" ? "Bug Fixes" : "Internal Changes";
+  const preview = { changelogSection, changelogLine: `- ${formatChangeReference(change)}`, customerLines: [] };
+  const customerFacing2 = !change.skipped && (change.kind === "feature" || change.kind === "fix" || breaking);
+  if (!customerFacing2) {
+    return preview;
+  }
+  const communication = customerCommunication(change);
+  const titles = { new: "New", improved: "Improved", fixed: "Fixed", changed: "Changed" };
+  const copy = [communication.outcome, communication.detail].filter((value) => Boolean(value?.trim())).map(sentence);
+  preview.customerSection = titles[communication.impact];
+  preview.customerLines = communication.headline ? [`### ${communication.headline}`, ...copy] : copy.map((value) => `- ${value}`);
+  return preview;
+}
 function renderChangelogSection(version, date, changes) {
   const breaking = changes.filter((change) => change.breaking || change.kind === "breaking");
   const features = changes.filter((change) => !breaking.includes(change) && change.kind === "feature");
@@ -13477,6 +13509,91 @@ async function assertWorkspaceAtCommit(workspace, mergeSha, readHead = readWorks
   if (head.toLowerCase() !== mergeSha.toLowerCase()) {
     throw new Error(`SemVerge requires GITHUB_WORKSPACE at release merge commit ${mergeSha}, but found ${head || "<no HEAD>"}. Check out the merge commit before publication.`);
   }
+}
+
+// src/pr-check.ts
+var MISSING_CHANGE_TYPE_MESSAGE = "SemVerge cannot tell what kind of change this pull request is, so it cannot plan the version bump. Start the title with a conventional type (feat:, fix:, perf:, docs:, chore:, refactor:, test:, ci:, build:; add ! for a breaking change), or add one of the labels ship:feature, ship:fix, ship:breaking, ship:internal, ship:docs, ship:skip, or set type in a <!-- semverge --> block in the description.";
+function evaluatePullRequestReleaseCheck(input2) {
+  const change = parseChange({
+    title: input2.title,
+    body: input2.body ?? "",
+    source: "pull_request",
+    labels: input2.labels ?? [],
+    ...input2.number !== void 0 ? { number: input2.number } : {},
+    ...input2.url ? { url: input2.url } : {}
+  });
+  const typeSource = declaredChangeTypeSource({ title: input2.title, body: input2.body ?? "", labels: input2.labels ?? [] });
+  const bump = change.skipped ? "none" : bumpForChange(change);
+  const notes = changeNotesPreview(change);
+  const base = {
+    breaking: change.breaking,
+    skipped: change.skipped,
+    bump,
+    pendingCounted: input2.pendingChanges !== void 0,
+    notes
+  };
+  if (!typeSource) {
+    return { ...base, status: "fail", message: MISSING_CHANGE_TYPE_MESSAGE };
+  }
+  const current = input2.currentVersion?.trim();
+  const releaseChanges = [...input2.pendingChanges ?? [], change].filter((item) => !item.skipped);
+  const releaseBump = highestBump(releaseChanges.map((item) => bumpForChange(item)));
+  const prerelease = input2.config?.release.prerelease ?? prereleaseChannelFromLabels(releaseChanges.flatMap((item) => item.labels), input2.config?.release.channels);
+  const nextVersion = current && parseVersion(current) && releaseBump !== "none" ? bumpVersion(current, releaseBump, prerelease) : void 0;
+  const result = {
+    ...base,
+    status: "pass",
+    changeType: change.kind,
+    typeSource,
+    releaseBump,
+    message: change.skipped ? "This pull request is excluded from release notes and does not change the version." : bump === "none" ? `This ${change.kind} change does not bump the version on its own.` : `This ${change.breaking ? "breaking " : ""}${change.kind} change causes a ${bump} bump.`
+  };
+  if (current) result.currentVersion = current;
+  if (nextVersion) result.nextVersion = nextVersion;
+  return result;
+}
+function escapeTableCell(value) {
+  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+var SOURCE_LABELS = {
+  title: "conventional title",
+  label: "ship: label",
+  metadata: "semverge block",
+  skip: "skip marker"
+};
+function pullRequestReleaseCheckMarkdown(check, prNumber) {
+  const heading = `### SemVerge release check${prNumber !== void 0 ? ` for #${prNumber}` : ""}: ${check.status === "pass" ? "passed" : "failed"}`;
+  if (check.status === "fail") {
+    return [heading, "", check.message, ""].join("\n");
+  }
+  const rows = [
+    ["Change type", `${check.skipped ? "skipped" : check.changeType}${check.breaking ? " (breaking)" : ""} from the ${SOURCE_LABELS[check.typeSource]}`],
+    ["Bump from this PR", check.bump]
+  ];
+  if (check.currentVersion) {
+    rows.push(["Next release", check.nextVersion ? `${check.currentVersion} \u2192 ${check.nextVersion} (${check.releaseBump})${check.pendingCounted ? "" : ", without changes already pending on the base branch"}` : `no release yet; ${check.currentVersion} stays current`]);
+  }
+  const lines = [heading, "", "| | |", "| --- | --- |", ...rows.map(([key, value]) => `| ${key} | ${escapeTableCell(value)} |`), ""];
+  if (!check.skipped) {
+    lines.push(`**Changelog, ${check.notes.changelogSection}:**`, "", check.notes.changelogLine, "");
+    if (check.notes.customerSection) {
+      lines.push(`**Customer notes, ${check.notes.customerSection}:**`, "", ...check.notes.customerLines, "");
+    } else {
+      lines.push("Not included in customer notes.", "");
+    }
+  }
+  return lines.join("\n");
+}
+function pullRequestReleaseCheckAnnotation(check) {
+  if (check.status === "fail") {
+    return check.message;
+  }
+  if (check.skipped) {
+    return check.message;
+  }
+  const next = check.nextVersion && check.currentVersion ? ` Next release: ${check.currentVersion} \u2192 ${check.nextVersion}.` : "";
+  const notes = ` Changelog (${check.notes.changelogSection}): ${check.notes.changelogLine.replace(/^- /, "")}`;
+  return `${check.message}${next}${notes}`;
 }
 
 // src/transaction.ts
@@ -15647,6 +15764,50 @@ async function publishRelease(client, pr, config) {
   setOutput("release-url", JSON.stringify(executions.map((execution) => ({ tag: execution.tag, url: execution.release.html_url }))));
   log("Published all transactional release drafts.");
 }
+var PULL_REQUEST_CHECK_ACTIONS = /* @__PURE__ */ new Set(["opened", "synchronize", "reopened", "edited", "labeled", "unlabeled", "ready_for_review"]);
+function annotationText(value) {
+  return value.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+}
+async function checkPullRequest(client, pr, config) {
+  if (isSemVergeReleasePullRequest(pr, config)) {
+    log(`#${pr.number} is the SemVerge release pull request; the release check does not apply.`);
+    return;
+  }
+  const tag = await latestReleaseTag(client, config);
+  const currentVersion = tag ? tag.startsWith(config.release.tagPrefix) ? tag.slice(config.release.tagPrefix.length) : tag : null;
+  let pendingChanges;
+  try {
+    pendingChanges = (await changesSinceTag(client, pr.base.sha, tag)).filter((change) => change.number !== pr.number);
+  } catch (error2) {
+    log(`Could not read changes pending on the base branch; the next version counts this pull request only. ${error2 instanceof Error ? error2.message : String(error2)}`);
+  }
+  const check = evaluatePullRequestReleaseCheck({
+    title: pr.title,
+    body: pr.body,
+    labels: pr.labels.map((label) => label.name),
+    number: pr.number,
+    url: pr.html_url,
+    currentVersion,
+    ...pendingChanges ? { pendingChanges } : {},
+    config
+  });
+  const markdown = pullRequestReleaseCheckMarkdown(check, pr.number);
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) {
+    (0, import_node_fs.appendFileSync)(summaryFile, `${markdown}
+`);
+  }
+  log(markdown);
+  setOutput("change-type", check.changeType ?? "");
+  setOutput("bump", check.bump);
+  setOutput("version", check.nextVersion ?? check.currentVersion ?? "");
+  const level = check.status === "pass" ? "notice" : "error";
+  process.stdout.write(`::${level} title=SemVerge release check::${annotationText(pullRequestReleaseCheckAnnotation(check))}
+`);
+  if (check.status === "fail") {
+    throw new Error(check.message);
+  }
+}
 async function run() {
   const token = input("github-token") || process.env.GITHUB_TOKEN || "";
   const repository = process.env.GITHUB_REPOSITORY;
@@ -15673,6 +15834,10 @@ async function run() {
     await publishRelease(client, event.pull_request, config);
     return;
   }
+  if (eventName === "pull_request" && "pull_request" in event && event.pull_request && PULL_REQUEST_CHECK_ACTIONS.has(event.action ?? "")) {
+    await checkPullRequest(client, event.pull_request, config);
+    return;
+  }
   if (eventName === "schedule" || eventName === "workflow_dispatch") {
     if (requestedChannel) {
       const repositoryInfo2 = await client.repositoryInfo();
@@ -15689,7 +15854,7 @@ async function run() {
     return;
   }
   if (eventName !== "push") {
-    log(`Ignoring event ${eventName || "unknown"}; SemVerge runs on pushes, merged pull requests, and published releases.`);
+    log(`Ignoring event ${eventName || "unknown"}; SemVerge runs on pushes, pull requests, and published releases.`);
     return;
   }
   const repositoryInfo = await client.repositoryInfo();

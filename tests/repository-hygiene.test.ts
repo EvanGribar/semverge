@@ -89,6 +89,16 @@ describe("repository trust surfaces", () => {
     expect((semverge?.env as Record<string, unknown>).NODE_AUTH_TOKEN).toBe("${{ secrets.NPM_TOKEN }}");
   });
 
+  it("runs the pull request release check read-only and without pull_request_target", () => {
+    const content = readFileSync(join(root, ".github/workflows/release-check.yml"), "utf8");
+    const workflow = yamlFile(".github/workflows/release-check.yml");
+    expect(content).not.toContain("pull_request_target");
+    expect(content).not.toContain("secrets.");
+    expect(workflow.permissions).toEqual({ contents: "read", "pull-requests": "read" });
+    const job = (workflow.jobs as Record<string, unknown>)["release-check"] as Record<string, unknown>;
+    expect(job.permissions).toBeUndefined();
+  });
+
   it("keeps the external-consumer proof pinned and read-only", () => {
     const path = "fixtures/external-consumer/.github/workflows/semverge.yml";
     const content = readFileSync(join(root, path), "utf8");

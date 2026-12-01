@@ -97,6 +97,30 @@ function actionRequired(changes: ReleaseChange[]): string[] {
     .map((change) => `Review the changed behavior before upgrading: ${customerCommunication(change).outcome}`);
 }
 
+export interface ChangeNotesPreview {
+  changelogSection: string;
+  changelogLine: string;
+  customerSection?: string;
+  customerLines: string[];
+}
+
+/** The changelog and customer-notes lines a single change contributes, using the same rules as the full release notes. */
+export function changeNotesPreview(change: ReleaseChange): ChangeNotesPreview {
+  const breaking = change.breaking || change.kind === "breaking";
+  const changelogSection = breaking ? "Breaking Changes" : change.kind === "feature" ? "Features" : change.kind === "fix" ? "Bug Fixes" : "Internal Changes";
+  const preview: ChangeNotesPreview = { changelogSection, changelogLine: `- ${formatChangeReference(change)}`, customerLines: [] };
+  const customerFacing = !change.skipped && (change.kind === "feature" || change.kind === "fix" || breaking);
+  if (!customerFacing) {
+    return preview;
+  }
+  const communication = customerCommunication(change);
+  const titles: Record<CustomerImpact, string> = { new: "New", improved: "Improved", fixed: "Fixed", changed: "Changed" };
+  const copy = [communication.outcome, communication.detail].filter((value): value is string => Boolean(value?.trim())).map(sentence);
+  preview.customerSection = titles[communication.impact];
+  preview.customerLines = communication.headline ? [`### ${communication.headline}`, ...copy] : copy.map((value) => `- ${value}`);
+  return preview;
+}
+
 export function renderChangelogSection(version: string, date: string, changes: ReleaseChange[]): string {
   const breaking = changes.filter((change) => change.breaking || change.kind === "breaking");
   const features = changes.filter((change) => !breaking.includes(change) && change.kind === "feature");

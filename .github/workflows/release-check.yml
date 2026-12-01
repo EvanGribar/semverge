@@ -1,0 +1,26 @@
+name: Release check
+
+# Shows the version bump and release-notes line for every pull request, and fails
+# when the pull request does not state its change type. Runs this checkout's own
+# Action with a read-only token; it never runs fork code with write permissions.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    name: release-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          github-token: ${{ github.token }}

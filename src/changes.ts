@@ -161,6 +161,30 @@ function labelKind(labels: string[]): ReleaseKind | undefined {
   return undefined;
 }
 
+export type ChangeTypeSource = "metadata" | "label" | "title" | "skip";
+
+/**
+ * Reports where a pull request states its change type, or undefined when it does not.
+ * A conventional title with an unknown type (for example `release: x`) does not count.
+ */
+export function declaredChangeTypeSource(input: Pick<ChangeInput, "title" | "body" | "labels">): ChangeTypeSource | undefined {
+  const metadata = parseSemVergeMetadata(input.body ?? "");
+  const labels = normalizeLabels(input.labels);
+  if (metadata.skip === true || labels.includes("ship:skip")) {
+    return "skip";
+  }
+  if (metadata.type) {
+    return "metadata";
+  }
+  if (labelKind(labels)) {
+    return "label";
+  }
+  if (parseTitle(input.title).kind !== "other") {
+    return "title";
+  }
+  return undefined;
+}
+
 export function bumpForKind(kind: ReleaseKind, breaking: boolean): BumpLevel {
   if (breaking || kind === "breaking") {
     return "major";
