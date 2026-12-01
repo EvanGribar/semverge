@@ -63,6 +63,7 @@ function usage(): string {
     "  doctor               Validate repository files and SemVerge configuration",
     "  readiness <title>    Evaluate local release policy and identify unavailable evidence",
     "  inspect <release-id> Inspect a recorded local release transaction",
+    "  interface <snapshot|check|diff>  See what your MCP server shows agents and whether a change breaks them",
     "  mcp [--checkout <path>] Serve read-only release tools over stdio",
     "  recover <release-id> Inspect durable release state and print the safe next action",
     "  verify <release>      Verify a release transaction and its external publication evidence",
@@ -409,11 +410,20 @@ async function verify(cwd: string, target: string, statePath: string | undefined
   return report.status === "verified" ? 0 : report.status === "mismatch" ? 1 : 2;
 }
 
-const commandNames = new Set(["init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "mcp", "recover", "verify", "version", "help"]);
+const commandNames = new Set(["init", "plan", "explain", "assist", "infer", "migrate", "doctor", "readiness", "inspect", "interface", "mcp", "recover", "verify", "version", "help"]);
 
 async function runCommand(argv: string[], cwd: string, io: CliIo): Promise<number> {
   const command = argv[0] && commandNames.has(argv[0]) ? argv[0] : "plan";
   const commandArgs = command === "plan" && argv[0] !== "plan" ? argv : argv.slice(1);
+  if (command === "interface") {
+    try {
+      const { runInterfaceCommand } = await import("./interface-cli.js");
+      return await runInterfaceCommand(commandArgs, cwd, io);
+    } catch (error) {
+      io.stderr(error instanceof Error ? error.message : String(error));
+      return 1;
+    }
+  }
   if (command === "help" || command === "--help" || argv.includes("--help")) {
     io.stdout(usage());
     return 0;

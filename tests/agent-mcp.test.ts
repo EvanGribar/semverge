@@ -64,7 +64,7 @@ describe.each(["legacy", "modern"] as const)("SemVerge stdio MCP (%s)", (era) =>
       await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", "--checkout", checkout], cwd: output, stderr: "inherit" }));
       expect(client.getProtocolEra()).toBe(era);
       const tools = (await client.listTools()).tools;
-      expect(tools.map((tool) => tool.name).sort()).toEqual(["analyze_repository", "check_readiness", "explain_release", "inspect_release", "plan_release"]);
+      expect(tools.map((tool) => tool.name).sort()).toEqual(["analyze_repository", "check_agent_interface", "check_readiness", "explain_release", "inspect_release", "plan_release"]);
       expect(tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
       expect(tools.every((tool) => tool.title)).toBe(true);
       expect(client.getInstructions()).toContain("read-only");

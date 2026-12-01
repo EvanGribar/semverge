@@ -1,0 +1,41 @@
+name: SemVerge agent interface check
+description: "Tells you in plain words when a change to your MCP server will break the AI agents that use it, and stops it from shipping under the wrong version."
+author: Evan Gribar
+branding:
+  color: blue
+  icon: shield
+inputs:
+  command:
+    description: How to start your MCP server locally, for example "node dist/index.js". Overrides agentInterface.server in .semverge.yml.
+    required: false
+  url:
+    description: Address of a remote MCP server (Streamable HTTP). Use this to watch a server you depend on.
+    required: false
+  from:
+    description: Read a saved tools/list JSON file instead of starting a server.
+    required: false
+  file:
+    description: The saved interface file to compare with. Defaults to agentInterface.file or agent-interface.json.
+    required: false
+  config:
+    description: SemVerge configuration file.
+    required: false
+    default: .semverge.yml
+  fail-on:
+    description: "When to fail: breaking (default; a breaking change the pull request doesn't declare, or a stale saved file), changes (any undeclared feature or breaking change), or never (report only)."
+    required: false
+    default: breaking
+outputs:
+  status:
+    description: pass or fail.
+  required-bump:
+    description: The smallest version bump the change needs (none, patch, minor or major).
+  breaking-changes:
+    description: How many changes will break existing agents.
+  headline:
+    description: One plain-language sentence describing the result.
+  saved-file-created:
+    description: "\"true\" when there was no saved file yet, so this run created it. Commit it so later runs can compare with it."
+runs:
+  using: node24
+  main: dist/index.cjs

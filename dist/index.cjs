@@ -9720,7 +9720,10 @@ function formatChangeReference(change) {
 }
 
 // src/config.ts
-var import_yaml2 = __toESM(require_dist(), 1);
+var import_yaml3 = __toESM(require_dist(), 1);
+
+// src/agent-interface.ts
+var import_yaml = __toESM(require_dist(), 1);
 
 // src/registries.ts
 var PYPI_JSON_URL = "https://pypi.org/pypi";
@@ -9962,7 +9965,7 @@ async function ociImageVersionDigest(image, version, fetcher = defaultFetcher) {
 var DEFAULT_AI_TIMEOUT_MS = 1e4;
 
 // src/version-updaters.ts
-var import_yaml = __toESM(require_dist(), 1);
+var import_yaml2 = __toESM(require_dist(), 1);
 var UNSAFE_PROPERTY_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
@@ -10132,7 +10135,7 @@ function structuredUpdater(format, defaultSelector = "version") {
     read(path, content) {
       let parsed;
       try {
-        parsed = format === "json" ? parseStructured(path, content) : (0, import_yaml.parse)(content);
+        parsed = format === "json" ? parseStructured(path, content) : (0, import_yaml2.parse)(content);
       } catch (parseError) {
         error(path, parseError instanceof Error ? parseError.message : String(parseError));
       }
@@ -10142,7 +10145,7 @@ function structuredUpdater(format, defaultSelector = "version") {
     update(path, content, version) {
       let parsed;
       try {
-        parsed = format === "json" ? parseStructured(path, content) : (0, import_yaml.parse)(content);
+        parsed = format === "json" ? parseStructured(path, content) : (0, import_yaml2.parse)(content);
       } catch (parseError) {
         error(path, parseError instanceof Error ? parseError.message : String(parseError));
       }
@@ -10151,7 +10154,7 @@ function structuredUpdater(format, defaultSelector = "version") {
       versionValue(path, readProperty(parsed, segments, path));
       writeProperty(parsed, segments, replacement, path);
       return format === "json" ? `${JSON.stringify(parsed, null, 2)}
-` : (0, import_yaml.stringify)(parsed);
+` : (0, import_yaml2.stringify)(parsed);
     }
   };
 }
@@ -10960,7 +10963,7 @@ function parseConfig(content, fileName = ".semverge.yml") {
   }
   let raw;
   try {
-    raw = fileName.toLowerCase().endsWith(".json") ? JSON.parse(content) : (0, import_yaml2.parse)(content);
+    raw = fileName.toLowerCase().endsWith(".json") ? JSON.parse(content) : (0, import_yaml3.parse)(content);
   } catch (error2) {
     throw new Error(`Could not parse ${fileName}: ${error2 instanceof Error ? error2.message : String(error2)}`);
   }
@@ -11457,7 +11460,7 @@ function releaseTagName(prefix, version) {
 
 // src/packages.ts
 var import_node_path = require("node:path");
-var import_yaml3 = __toESM(require_dist(), 1);
+var import_yaml4 = __toESM(require_dist(), 1);
 
 // src/semver.ts
 var import_semver = __toESM(require_semver2(), 1);
@@ -11775,7 +11778,7 @@ function workspacePatterns(rootContent, pnpmWorkspaceContent, config, ecosystem)
   }
   if (pnpmWorkspaceContent) {
     try {
-      const parsed = (0, import_yaml3.parse)(pnpmWorkspaceContent);
+      const parsed = (0, import_yaml4.parse)(pnpmWorkspaceContent);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const packages = parsed.packages;
         if (Array.isArray(packages)) {
@@ -12026,7 +12029,7 @@ function discoverPackages(files, allPaths, config) {
 // src/workspace-release.ts
 var import_node_path3 = require("node:path");
 var import_semver4 = __toESM(require_semver2(), 1);
-var import_yaml4 = __toESM(require_dist(), 1);
+var import_yaml5 = __toESM(require_dist(), 1);
 
 // src/notes.ts
 function section(title, changes) {
@@ -12965,7 +12968,7 @@ function updateInternalDependencyRanges(files, packages, versions) {
 function updatePnpmLock(content, packages, versions) {
   let parsed;
   try {
-    parsed = (0, import_yaml4.parse)(content);
+    parsed = (0, import_yaml5.parse)(content);
   } catch {
     return null;
   }
@@ -13030,7 +13033,7 @@ function updatePnpmLock(content, packages, versions) {
       }
     }
   }
-  return changed ? (0, import_yaml4.stringify)(lock) : null;
+  return changed ? (0, import_yaml5.stringify)(lock) : null;
 }
 function updateNodeLocks(files, packages, versions) {
   const changes = [];
